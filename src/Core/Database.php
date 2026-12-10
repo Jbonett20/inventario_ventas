@@ -59,6 +59,11 @@ class Database
             // Configurar zona horaria y charset
             $this->pdo->exec("SET time_zone = '-05:00'");
             $this->pdo->exec("SET NAMES 'utf8mb4' COLLATE 'utf8mb4_unicode_ci'");
+
+            // Fechas escritas en formato año-día-mes (0207-10-01) se interpretaban
+            // como año-mes-día y se guardaban corridas. En modo estricto MySQL las
+            // rechaza en vez de adivinar.
+            $this->pdo->exec("SET SESSION sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'STRICT_TRANS_TABLES', 'NO_ZERO_IN_DATE', 'NO_ZERO_DATE')");
         } catch (PDOException $e) {
             throw new RuntimeException('Error de conexión a la base de datos: ' . $e->getMessage());
         }

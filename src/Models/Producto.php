@@ -191,7 +191,11 @@ class Producto
     public function obtenerPorId(int $id): ?array
     {
         $sql = "SELECT p.*, prov.nombre AS proveedor_nombre,
-                       cat.nombre AS categoria_nombre, i.iva AS iva_valor
+                       cat.nombre AS categoria_nombre, i.iva AS iva_valor,
+                       (SELECT MIN(l.fecha_vencimiento) FROM vb_lotes l
+                         WHERE l.id_producto = p.id_producto AND l.cantidad > 0) AS proxima_caducidad,
+                       (SELECT COALESCE(SUM(l.cantidad), 0) FROM vb_lotes l
+                         WHERE l.id_producto = p.id_producto) AS lotes_cantidad
                 FROM vb_productos p
                 LEFT JOIN vb_proveedores prov ON p.id_proveedor = prov.id_proveedor
                 LEFT JOIN vb_categorias cat ON p.id_categoria = cat.id_categoria
@@ -199,6 +203,20 @@ class Producto
                 WHERE p.id_producto = :id";
 
         return $this->db->fetchOne($sql, ['id' => $id]);
+    }
+
+    /**
+     * Guarda el umbral de aviso de caducidad del producto.
+     * null = usar el valor general de la configuración.
+     */
+    public function actualizarUmbralCaducidad(int $id, ?int $meses): int
+    {
+        $meses = $meses !== null && in_array($meses, Configuracion::MESES_AVISO, true) ? $meses : null;
+
+        return $this->db->executeAffected(
+            "UPDATE vb_productos SET umbral_alerta_caducidad = :meses WHERE id_producto = :id",
+            ['meses' => $meses, 'id' => $id]
+        );
     }
 
     /**
@@ -430,6 +448,21 @@ class Producto
         return ((int)$valor) === 0 ? 0 : 1;
     }
 
+    /**
+     * Meses de aviso de caducidad: solo 1, 2 o 3. Cualquier otro valor (o vacío)
+     * significa "usar la configuración general".
+     */
+    private function normalizarUmbralCaducidad(mixed $valor): ?int
+    {
+        if ($valor === null || $valor === '') {
+            return null;
+        }
+
+        $meses = (int)$valor;
+
+        return in_array($meses, Configuracion::MESES_AVISO, true) ? $meses : null;
+    }
+
     /** @param array<string, mixed> $data */
     public function crear(array $data): int
     {
@@ -464,6 +497,7 @@ class Producto
                                         (int)($data['unidad_cerrada'] ?? 1)
                                     ),
             'stock_minimo'       => (int)($data['stock_minimo'] ?? 1),
+            'umbral_caducidad'   => $this->normalizarUmbralCaducidad($data['umbral_alerta_caducidad'] ?? null),
             'imagen'             => $data['imagen'] ?? '',
             'tipo_venta'         => $data['tipo_venta'] ?? 'UNIDAD',
             'unidad_medida'      => $data['unidad_medida'] ?? '',
@@ -476,14 +510,16 @@ class Producto
                      descripcion, presentacion, marca, id_proveedor, id_categoria,
                      id_iva, id_seccion, unidad_cerrada, fraccion,
                      unidades_intermedias, unidades_por_intermedio, nombre_intermedio, valor_intermedio,
-                     valor_compra, valor_venta, valor_unidad, precio_maximo_regulado, rentabilidad, stock_minimo, imagen,
+                     valor_compra, valor_venta, valor_unidad, precio_maximo_regulado, rentabilidad, stock_minimo,
+                     umbral_alerta_caducidad, imagen,
                      tipo_venta, unidad_medida, cantidad_por_unidad, activo)
                  VALUES 
                     (:codigo, :barras1, :barras2, :barras3,
                      :descripcion, :presentacion, :marca, :proveedor, :categoria,
                      :iva, :seccion, :unidad_cerrada, :fraccion,
                      :unidades_intermedias, :unidades_por_intermedio, :nombre_intermedio, :valor_intermedio,
-                     :compra, :venta, :unidad, :tope, :rentabilidad, :stock_minimo, :imagen,
+                     :compra, :venta, :unidad, :tope, :rentabilidad, :stock_minimo,
+                     :umbral_caducidad, :imagen,
                      :tipo_venta, :unidad_medida, :cantidad_por_unidad, :activo)";
 
         // El código lo asigna el sistema. Si dos productos se crean al mismo
@@ -578,6 +614,7 @@ class Producto
                     rentabilidad = :rentabilidad,
                     precio_maximo_regulado = :tope,
                     stock_minimo = :stock_minimo,
+                    umbral_alerta_caducidad = :umbral_caducidad,
                     imagen = :imagen,
                     tipo_venta = :tipo_venta,
                     unidad_medida = :unidad_medida,
@@ -609,6 +646,9 @@ class Producto
             'rentabilidad'       => $this->calcularRentabilidad($compra, $venta, (int)($data['unidad_cerrada'] ?? 1)),
             'tope'               => $tope,
             'stock_minimo'       => (int)($data['stock_minimo'] ?? 1),
+            'umbral_caducidad'   => array_key_exists('umbral_alerta_caducidad', $data)
+                                        ? $this->normalizarUmbralCaducidad($data['umbral_alerta_caducidad'])
+                                        : $this->normalizarUmbralCaducidad($antes['umbral_alerta_caducidad'] ?? null),
             'imagen'             => $data['imagen'] ?? '',
             'tipo_venta'         => $data['tipo_venta'],
             'unidad_medida'      => $data['unidad_medida'] ?? '',

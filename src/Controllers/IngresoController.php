@@ -54,6 +54,13 @@ class IngresoController
             Response::error('Debe ingresar al menos una cantidad', 422);
         }
 
+        // Caducidad opcional: si se envía, deben llegar lote y fecha juntos
+        $loteCodigo = trim((string)($data['lote_codigo'] ?? ''));
+        $loteFecha  = trim((string)($data['lote_fecha_vencimiento'] ?? ''));
+        if (($loteCodigo === '') !== ($loteFecha === '')) {
+            Response::error('Para registrar la caducidad indique el número de lote y la fecha de vencimiento', 422);
+        }
+
         // Validar que si es por cajas, al menos haya cantidad
         $tipoCant = $data['tipo_cantidad'] ?? 'UNIDAD';
         if ($tipoCant === 'CAJA' && $cantU <= 0) {
@@ -76,6 +83,8 @@ class IngresoController
             }
 
             Response::success(['id' => $id, 'calculo' => $calc], $mensaje);
+        } catch (\InvalidArgumentException $e) {
+            Response::error($e->getMessage(), 422);
         } catch (\Exception $e) {
             Response::error('Error al registrar ingreso: ' . $e->getMessage(), 500);
         }

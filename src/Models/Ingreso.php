@@ -622,15 +622,22 @@ class Ingreso
         );
         $stockAntes = (int)($invAntes['unidad'] ?? 0);
 
+        // Lote (caducidad) que originó la compra: si luego se anula el ingreso,
+        // el lote se devuelve al stock y no queda como si hubiera mercancía.
+        $loteId = $this->resolverLoteIngreso($idProducto, $data, $cantUnd, $cantFrac);
+
         $id = $this->db->insert(
-            "INSERT INTO vb_ingresos (id_producto, cantidad_unidad, cantidad_fraccion, valor_compra, tipo, observacion, id_usuario, fecha)
-             VALUES (:prod, :und, :frac, :vcompra, :tipo, :obs, :uid, :fecha)",
+            "INSERT INTO vb_ingresos (id_producto, cantidad_unidad, cantidad_fraccion, valor_compra, tipo,
+                                      id_factura_compra, lote_id, observacion, id_usuario, fecha)
+             VALUES (:prod, :und, :frac, :vcompra, :tipo, :fac, :lote, :obs, :uid, :fecha)",
             [
                 'prod'    => $idProducto,
                 'und'     => $cantUnd,
                 'frac'    => $cantFrac,
                 'vcompra' => $nuevoValorCompra,
                 'tipo'    => $data['tipo'] ?? 'MANUAL',
+                'fac'     => !empty($data['id_factura_compra']) ? (int)$data['id_factura_compra'] : null,
+                'lote'    => $loteId,
                 'obs'     => $obs,
                 'uid'     => $idUsuario,
                 'fecha'   => $data['fecha'] ?? date('Y-m-d'),
@@ -651,6 +658,84 @@ class Ingreso
         }
 
         return $id;
+    }
+
+    /**
+     * Lote al que pertenece una compra.
+     *
+     * - Si llega id_lote, se valida que sea del producto.
+     * - Si llega lote_codigo + lote_fecha_vencimiento, se crea o se reutiliza
+     *   el lote con ese número y fecha (así la cantidad del lote se acumula).
+     *
+     * @param array<string, mixed> $data
+     */
+    private function resolverLoteIngreso(int $idProducto, array $data, int $cantidad, int $fraccion): ?int
+    {
+        $caducidad = new Caducidad();
+
+        if (!empty($data['id_lote'])) {
+            $lote = $this->db->fetchOne(
+                "SELECT id_lote FROM vb_lotes WHERE id_lote = :id AND id_producto = :p",
+                ['id' => (int)$data['id_lote'], 'p' => $idProducto]
+            );
+
+            return $lote ? (int)$lote['id_lote'] : null;
+        }
+
+        $codigo = trim((string)($data['lote_codigo'] ?? ''));
+        $fecha  = trim((string)($data['lote_fecha_vencimiento'] ?? ''));
+
+        if ($codigo === '' && $fecha === '') {
+            return null;
+        }
+        if ($codigo === '' || $fecha === '') {
+            throw new \InvalidArgumentException('Para registrar la caducidad indique el número de lote y la fecha de vencimiento.');
+        }
+
+        $fecha = $caducidad->validarFecha($fecha);
+
+        $existente = $this->db->fetchOne(
+            "SELECT id_lote, cantidad FROM vb_lotes
+             WHERE id_producto = :p AND codigo_lote = :codigo AND fecha_vencimiento = :fecha
+             LIMIT 1",
+            ['p' => $idProducto, 'codigo' => mb_substr($codigo, 0, 100), 'fecha' => $fecha]
+        );
+
+        if ($existente) {
+            $this->db->executeAffected(
+                "UPDATE vb_lotes SET cantidad = cantidad + :cant WHERE id_lote = :id",
+                ['cant' => max(0, $cantidad) + max(0, $fraccion), 'id' => $existente['id_lote']]
+            );
+
+            return (int)$existente['id_lote'];
+        }
+
+        return $this->db->insert(
+            "INSERT INTO vb_lotes (id_producto, codigo_lote, cantidad, fecha_vencimiento)
+             VALUES (:p, :codigo, :cant, :fecha)",
+            [
+                'p'      => $idProducto,
+                'codigo' => mb_substr($codigo, 0, 100),
+                'cant'   => max(0, $cantidad) + max(0, $fraccion),
+                'fecha'  => $fecha,
+            ]
+        );
+    }
+
+    /**
+     * Devuelve al stock la cantidad de un lote cuando se anula la compra que
+     * lo originó (el lote queda en cero, no se borra: conserva su historia).
+     */
+    private function devolverCantidadLote(?int $idLote, int $cantidad): void
+    {
+        if (empty($idLote) || $cantidad <= 0) {
+            return;
+        }
+
+        $this->db->executeAffected(
+            "UPDATE vb_lotes SET cantidad = GREATEST(cantidad - :cant, 0) WHERE id_lote = :id",
+            ['cant' => $cantidad, 'id' => (int)$idLote]
+        );
     }
 
     /**
@@ -1225,17 +1310,21 @@ class Ingreso
                     $textoCantidad .= ' = ' . $cantU . ' und';
                 }
 
+                // Caducidad opcional por línea de la factura (lote + fecha)
+                $loteId = $this->resolverLoteIngreso($idProducto, $d, $cantU, $cantF);
+
                 $idIngreso = $this->db->insert(
                     "INSERT INTO vb_ingresos
                         (id_producto, cantidad_unidad, cantidad_fraccion, valor_compra, tipo,
-                         id_factura_compra, observacion, id_usuario, fecha)
-                     VALUES (:prod, :und, :frac, :vcompra, 'FACTURA_COMPRA', :fac, :obs, :uid, :fecha)",
+                         id_factura_compra, lote_id, observacion, id_usuario, fecha)
+                     VALUES (:prod, :und, :frac, :vcompra, 'FACTURA_COMPRA', :fac, :lote, :obs, :uid, :fecha)",
                     [
                         'prod'    => $idProducto,
                         'und'     => $cantU,
                         'frac'    => $cantF,
                         'vcompra' => $precioCompra > 0 ? $precioCompra : null,
                         'fac'     => $idFactura,
+                        'lote'    => $loteId,
                         'obs'     => 'Factura de compra: ' . $factura['nombre_factura']
                                    . ' | ' . $textoCantidad
                                    . ' | Compra: $' . number_format($precioCompra, 0, ',', '.') . ' por unidad interna',
@@ -1299,7 +1388,7 @@ class Ingreso
         }
 
         $ingresos = $this->db->select(
-            "SELECT i.id_ingreso, i.id_producto, i.cantidad_unidad, i.cantidad_fraccion,
+            "SELECT i.id_ingreso, i.id_producto, i.cantidad_unidad, i.cantidad_fraccion, i.lote_id,
                     COALESCE(p.unidad_cerrada, 1) AS unidad_cerrada
              FROM vb_ingresos i
              LEFT JOIN vb_productos p ON p.id_producto = i.id_producto
@@ -1333,6 +1422,12 @@ class Ingreso
                     $idUsuario,
                     'Se revirtió la factura de compra: ' . $factura['nombre_factura'],
                     $unidades
+                );
+
+                // La mercancía sale del inventario: también sale de su lote
+                $this->devolverCantidadLote(
+                    isset($ing['lote_id']) ? (int)$ing['lote_id'] : null,
+                    (int)$ing['cantidad_unidad'] + (int)$ing['cantidad_fraccion']
                 );
 
                 $this->db->executeAffected(
@@ -1507,6 +1602,12 @@ class Ingreso
                 $idUsuario,
                 'Se eliminó el ingreso #' . $id,
                 $unidades
+            );
+
+            // La mercancía sale del inventario: también sale de su lote
+            $this->devolverCantidadLote(
+                isset($ing['lote_id']) ? (int)$ing['lote_id'] : null,
+                (int)$ing['cantidad_unidad'] + (int)$ing['cantidad_fraccion']
             );
 
             $this->db->executeAffected(
