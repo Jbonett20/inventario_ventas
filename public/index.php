@@ -124,6 +124,15 @@ $router->post('/productos/guardar',   'ProductoController@store', ['SIG\Middlewa
 $router->post('/productos/eliminar',  'ProductoController@delete', ['SIG\Middleware\AuthMiddleware']);
 $router->get('/productos/catalogos',  'ProductoController@catalogos', ['SIG\Middleware\AuthMiddleware']);
 
+// ---- Caducidad de productos ----
+$router->get('/caducidad/resumen',            'CaducidadController@resumen', ['SIG\Middleware\AuthMiddleware']);
+$router->get('/caducidad/proximos',           'CaducidadController@proximos', ['SIG\Middleware\AuthMiddleware']);
+$router->get('/caducidad/producto/{id}',      'CaducidadController@porProducto', ['SIG\Middleware\AuthMiddleware']);
+$router->post('/caducidad/lote/guardar',      'CaducidadController@guardarLote', ['SIG\Middleware\AuthMiddleware']);
+$router->post('/caducidad/lote/eliminar',     'CaducidadController@eliminarLote', ['SIG\Middleware\AuthMiddleware']);
+$router->get('/caducidad/configuracion',      'CaducidadController@configuracion', ['SIG\Middleware\AuthMiddleware']);
+$router->post('/caducidad/configuracion',     'CaducidadController@guardarConfiguracion', ['SIG\Middleware\AuthMiddleware']);
+
 // ---- Clientes ----
 $router->get('/clientes',             'ClienteController@index', ['SIG\Middleware\AuthMiddleware']);
 $router->get('/clientes/listar',      'ClienteController@listar', ['SIG\Middleware\AuthMiddleware']);

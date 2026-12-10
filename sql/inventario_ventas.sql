@@ -422,6 +422,27 @@ INSERT INTO `vb_facturas_pagos` (`id_pago`, `id_factura`, `metodo`, `monto`, `re
 -- --------------------------------------------------------
 
 --
+-- Estructura de tabla para la tabla `vb_configuracion`
+--
+
+CREATE TABLE `vb_configuracion` (
+  `clave` varchar(80) NOT NULL,
+  `valor` varchar(255) DEFAULT NULL,
+  `descripcion` varchar(255) DEFAULT NULL,
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`clave`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Volcado de datos para la tabla `vb_configuracion`
+--
+
+INSERT INTO `vb_configuracion` (`clave`, `valor`, `descripcion`) VALUES
+('caducidad_meses_aviso', '1', 'Meses de aviso por defecto para productos próximos a caducar (1, 2 o 3)');
+
+-- --------------------------------------------------------
+
+--
 -- Estructura de tabla para la tabla `vb_ingresos`
 --
 
@@ -433,6 +454,7 @@ CREATE TABLE `vb_ingresos` (
   `valor_compra` decimal(12,2) DEFAULT NULL COMMENT 'Precio de compra pagado en este ingreso',
   `tipo` enum('MANUAL','FACTURA_COMPRA') NOT NULL DEFAULT 'MANUAL',
   `id_factura_compra` int(10) UNSIGNED DEFAULT NULL COMMENT 'Si viene de una factura de compra',
+  `lote_id` int(10) UNSIGNED DEFAULT NULL COMMENT 'Lote (caducidad) que originó este ingreso',
   `observacion` text DEFAULT NULL,
   `id_usuario` int(10) UNSIGNED DEFAULT NULL,
   `fecha` date NOT NULL,
@@ -762,6 +784,7 @@ CREATE TABLE `vb_productos` (
   `precio_maximo_regulado` decimal(12,2) DEFAULT NULL COMMENT 'Tope legal de venta (medicamentos). NULL = no aplica',
   `rentabilidad` decimal(8,2) DEFAULT 0.00 COMMENT '% de rentabilidad calculado',
   `stock_minimo` int(11) NOT NULL DEFAULT 1 COMMENT 'Alerta de stock mínimo',
+  `umbral_alerta_caducidad` tinyint(3) UNSIGNED DEFAULT NULL COMMENT 'Meses de aviso antes de caducar (1, 2 o 3). NULL = usa la configuración general',
   `imagen` varchar(255) DEFAULT NULL COMMENT 'Ruta de imagen del producto',
   `activo` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -1168,6 +1191,7 @@ ALTER TABLE `vb_ingresos`
   ADD KEY `idx_ing_producto` (`id_producto`),
   ADD KEY `idx_ing_fecha` (`fecha`),
   ADD KEY `idx_ing_tipo` (`tipo`),
+  ADD KEY `idx_ingreso_lote` (`lote_id`),
   ADD KEY `fk_ing_usuario` (`id_usuario`);
 
 --

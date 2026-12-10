@@ -109,6 +109,21 @@
                                 <input type="text" class="form-control" name="observacion" id="ing_obs" placeholder="Ej: Compra mostrador">
                             </div>
                             <div class="col-12">
+                                <div class="border rounded-3 p-2 bg-light">
+                                    <small class="text-muted fw-semibold d-block mb-2"><i class="fas fa-calendar-times me-1"></i>Caducidad de esta compra <span class="fw-normal">(opcional)</span></small>
+                                    <div class="row g-2">
+                                        <div class="col-md-6">
+                                            <label class="form-label small mb-1">Número de lote</label>
+                                            <input type="text" class="form-control form-control-sm" name="lote_codigo" id="ing_lote_codigo" maxlength="100" placeholder="Ej: 25C31">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label small mb-1">Fecha de caducidad</label>
+                                            <input type="date" class="form-control form-control-sm" name="lote_fecha_vencimiento" id="ing_lote_fecha">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12">
                                 <div class="d-flex align-items-center gap-2">
                                     <small class="text-muted fw-semibold"><i class="fas fa-calculator me-1"></i>Efecto sobre el precio</small>
                                     <button type="button" class="btn btn-link btn-sm p-0 ms-auto" id="ing_btn_historial" style="display:none;">
@@ -299,6 +314,14 @@
                         </div>
                         <div class="col-12">
                             <small class="text-muted" id="fac_precio_info"></small>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1">Lote <span class="fw-normal text-muted">(opcional)</span></label>
+                            <input type="text" class="form-control form-control-sm" id="fac_lote_codigo" maxlength="100" placeholder="Ej: 25C31">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold mb-1">Caducidad <span class="fw-normal text-muted">(opcional)</span></label>
+                            <input type="date" class="form-control form-control-sm" id="fac_lote_fecha">
                         </div>
                         <div class="col-12">
                             <button class="btn btn-success btn-sm w-100" onclick="agregarProductoFactura()">
@@ -816,6 +839,17 @@ $('#formIngreso').on('submit', function(e) {
     }
     if (!data.valor_compra || parseFloat(data.valor_compra) <= 0) { delete data.valor_compra; }
 
+    // Caducidad opcional: lote y fecha van juntos o no van
+    data.lote_codigo = (data.lote_codigo || '').trim();
+    if (!data.lote_codigo || !data.lote_fecha_vencimiento) {
+        if (data.lote_codigo || data.lote_fecha_vencimiento) {
+            PNotify.error({ text: 'Para registrar la caducidad indique el lote y la fecha de vencimiento' });
+            return;
+        }
+        delete data.lote_codigo;
+        delete data.lote_fecha_vencimiento;
+    }
+
     // Evita registrar el mismo ingreso dos veces (doble clic o Enter repetido)
     var $btn = $('#btnGuardarIngreso');
     if ($btn.prop('disabled')) return;
@@ -1286,6 +1320,13 @@ function agregarProductoFactura() {
     var tipoCantidad = $('input[name="fac_tipo_cantidad"]:checked').val() || 'UNIDAD';
     if (cu <= 0 && cf <= 0) { PNotify.error({ text: 'Ingrese al menos una cantidad' }); return; }
 
+    var loteCodigo = ($('#fac_lote_codigo').val() || '').trim();
+    var loteFecha = $('#fac_lote_fecha').val() || '';
+    if ((loteCodigo && !loteFecha) || (!loteCodigo && loteFecha)) {
+        PNotify.error({ text: 'Para registrar la caducidad indique el lote y la fecha de vencimiento' });
+        return;
+    }
+
     $.ajax({
         url: BASE_URL + '/ingresos/factura/agregar', method: 'POST', contentType: 'application/json',
         data: JSON.stringify({
@@ -1294,7 +1335,9 @@ function agregarProductoFactura() {
             cantidad_unidad: cu,
             cantidad_fraccion: cf,
             tipo_cantidad: tipoCantidad,
-            valor_compra: precio > 0 ? precio : null
+            valor_compra: precio > 0 ? precio : null,
+            lote_codigo: loteCodigo || null,
+            lote_fecha_vencimiento: loteFecha || null
         }),
         success: function(r) {
             if (r.success) {
@@ -1307,6 +1350,8 @@ function agregarProductoFactura() {
                 $('#fac_precio_info').text('');
                 $('#fac_cant_u').val(0);
                 $('#fac_cant_f').val(0);
+                $('#fac_lote_codigo').val('');
+                $('#fac_lote_fecha').val('');
                 seleccionarFactura(facActual.id_ingreso_factura);
             } else { PNotify.error({ text: r.message }); }
         },

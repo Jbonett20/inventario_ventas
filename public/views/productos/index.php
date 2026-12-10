@@ -8,11 +8,34 @@
                 <p class="text-muted mb-0">Gestión del catálogo de productos</p>
             </div>
             <div class="d-flex gap-2">
+                <button type="button" class="btn btn-warning rounded-pill px-3 position-relative" id="btnCaducidad" data-bs-toggle="modal" data-bs-target="#modalCaducidad" title="Productos vencidos y próximos a caducar">
+                    <i class="fas fa-calendar-times me-2"></i>Caducidad
+                    <span class="badge rounded-pill bg-danger position-absolute top-0 start-100 translate-middle d-none" id="badgeCaducidad">0</span>
+                </button>
                 <a href="<?= $basePath ?>/exportar/csv?sql=<?= urlencode('SELECT p.codigo AS Codigo, p.descripcion AS Descripcion, p.presentacion AS Presentacion, p.valor_compra AS Compra, p.valor_venta AS Venta, p.stock_minimo AS StockMinimo FROM vb_productos p WHERE p.activo=1') ?>&nombre=productos&titulo=Productos" class="btn btn-outline-success btn-sm rounded-pill"><i class="fas fa-file-excel me-1"></i>Excel</a>
                 <a href="<?= $basePath ?>/exportar/pdf?sql=<?= urlencode('SELECT p.codigo AS Codigo, p.descripcion AS Descripcion, p.presentacion AS Presentacion, p.valor_compra AS Compra, p.valor_venta AS Venta, p.stock_minimo AS StockMinimo FROM vb_productos p WHERE p.activo=1') ?>&nombre=productos&titulo=Productos" class="btn btn-outline-danger btn-sm rounded-pill"><i class="fas fa-file-pdf me-1"></i>PDF</a>
                 <button class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#modalProducto"><i class="fas fa-plus me-2"></i>Nuevo Producto</button>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- Aviso de caducidad: se muestra al entrar y se actualiza con la configuración del aviso -->
+<div class="alert alert-warning border-0 shadow-sm d-none align-items-center justify-content-between flex-wrap gap-2" id="alertaCaducidad" role="alert">
+    <div class="d-flex align-items-start gap-3">
+        <i class="fas fa-exclamation-triangle fa-2x text-warning mt-1"></i>
+        <div>
+            <h6 class="fw-bold mb-1" id="alertaCaducidadTitulo">Productos próximos a caducar</h6>
+            <div class="small" id="alertaCaducidadTexto"></div>
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-warning rounded-pill" data-bs-toggle="modal" data-bs-target="#modalCaducidad">
+            <i class="fas fa-eye me-1"></i>Ver productos
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" onclick="ocultarAlertaCaducidad()" title="Ocultar por hoy">
+            <i class="fas fa-times"></i>
+        </button>
     </div>
 </div>
 
@@ -69,13 +92,14 @@
                         <th>Equivalencia</th>
                         <th>P. Und Interna</th>
                         <th>Stock Mín</th>
+                        <th>Caducidad</th>
                         <th>Estado</th>
                         <th style="width:120px">Acciones</th>
                     </tr>
                 </thead>
                 <tbody id="tbodyProductos">
                     <tr>
-                        <td colspan="12" class="text-center text-muted py-5">
+                        <td colspan="13" class="text-center text-muted py-5">
                             <i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>
                             Cargando productos...
                         </td>
@@ -344,6 +368,21 @@
                             <small class="text-muted">Vacío = el producto no tiene precio regulado</small>
                         </div>
 
+                        <!-- Aviso de caducidad del producto -->
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">
+                                Aviso de caducidad
+                                <i class="fas fa-calendar-times text-muted" title="Con cuántos meses de anticipación se avisa que este producto está por caducar. Los lotes y fechas se administran con el botón Caducidad."></i>
+                            </label>
+                            <select class="form-select" name="umbral_alerta_caducidad" id="p_umbral_caducidad">
+                                <option value="">Usar el aviso general (1 mes)</option>
+                                <option value="1">Avisar 1 mes antes</option>
+                                <option value="2">Avisar 2 meses antes</option>
+                                <option value="3">Avisar 3 meses antes</option>
+                            </select>
+                            <small class="text-muted">Vacío = aviso general del sistema</small>
+                        </div>
+
                         <!-- Estado del producto (solo al editar) -->
                         <div class="col-md-4" id="div_estado_producto" style="display:none;">
                             <label class="form-label fw-semibold">Estado del Producto</label>
@@ -463,6 +502,151 @@
             </div>
             <div class="text-center">
                 <img id="imgGrande" src="" style="max-width:100%;max-height:80vh;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,0.3);background:#fff;padding:10px;" alt="Imagen del producto">
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Caducidad: productos próximos a vencer y fechas de caducidad -->
+<div class="modal fade" id="modalCaducidad" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-warning-subtle">
+                <h5 class="modal-title fw-bold"><i class="fas fa-calendar-times text-warning me-2"></i>Caducidad de productos</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Aviso configurable -->
+                <div class="border rounded-3 p-3 mb-3 bg-light">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold mb-1">¿Con cuánto tiempo de anticipación avisar?</label>
+                            <div class="btn-group w-100" role="group" id="grupoMesesAviso">
+                                <input type="radio" class="btn-check" name="meses_aviso" id="aviso_1" value="1" autocomplete="off">
+                                <label class="btn btn-outline-warning" for="aviso_1">1 mes</label>
+                                <input type="radio" class="btn-check" name="meses_aviso" id="aviso_2" value="2" autocomplete="off">
+                                <label class="btn btn-outline-warning" for="aviso_2">2 meses</label>
+                                <input type="radio" class="btn-check" name="meses_aviso" id="aviso_3" value="3" autocomplete="off">
+                                <label class="btn btn-outline-warning" for="aviso_3">3 meses</label>
+                            </div>
+                            <small class="text-muted">Si no elige nada, el aviso es de 1 mes.</small>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold mb-1">Aplicar a</label>
+                            <select class="form-select" id="cad_config_alcance">
+                                <option value="GENERAL">Todos los productos (aviso general)</option>
+                                <option value="PRODUCTO">Solo el producto seleccionado</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <button type="button" class="btn btn-warning w-100 rounded-pill" onclick="guardarAvisoCaducidad()">
+                                <i class="fas fa-save me-1"></i>Guardar aviso
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Resumen -->
+                <div class="row g-2 mb-3" id="cad_resumen"></div>
+
+                <!-- Filtros -->
+                <div class="row g-2 mb-2">
+                    <div class="col-md-5">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                            <input type="text" class="form-control" id="cad_buscar" placeholder="Buscar por producto, código o lote...">
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <select class="form-select form-select-sm" id="cad_estado">
+                            <option value="TODOS">Vencidos y próximos</option>
+                            <option value="PROXIMOS">Solo próximos a vencer</option>
+                            <option value="VENCIDOS">Solo vencidos</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <button type="button" class="btn btn-outline-secondary btn-sm w-100" onclick="cargarProximosCaducidad()">
+                            <i class="fas fa-sync me-1"></i>Actualizar
+                        </button>
+                    </div>
+                </div>
+
+                <div class="table-responsive" style="max-height:45vh;overflow-y:auto;">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Producto</th>
+                                <th class="text-center">Stock</th>
+                                <th class="text-center">Lotes</th>
+                                <th>Próxima caducidad</th>
+                                <th class="text-center">Aviso</th>
+                                <th class="text-center" style="width:110px">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyCaducidad"></tbody>
+                    </table>
+                </div>
+
+                <!-- Detalle del producto seleccionado -->
+                <div class="card border-0 bg-light mt-3 d-none" id="cardLotesCaducidad">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                            <div>
+                                <h6 class="fw-bold mb-0" id="cad_prod_nombre"></h6>
+                                <small class="text-muted" id="cad_prod_info"></small>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" onclick="cerrarDetalleCaducidad()">
+                                <i class="fas fa-times me-1"></i>Cerrar detalle
+                            </button>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-2">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Lote</th>
+                                        <th class="text-center">Cantidad</th>
+                                        <th>Caduca el</th>
+                                        <th>Estado</th>
+                                        <th class="text-center" style="width:90px"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyLotesCaducidad"></tbody>
+                            </table>
+                        </div>
+
+                        <form id="formLoteCaducidad" onsubmit="return false;">
+                            <input type="hidden" id="lote_id" value="0">
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold mb-1">Número de lote</label>
+                                    <input type="text" class="form-control form-control-sm" id="lote_codigo" maxlength="100" placeholder="Ej: 25C31">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label small fw-semibold mb-1">Cantidad <i class="fas fa-question-circle text-muted" title="En unidades internas del producto (no en cajas)"></i></label>
+                                    <input type="number" class="form-control form-control-sm" id="lote_cantidad" min="0" step="1" value="0">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-semibold mb-1">Fecha de caducidad</label>
+                                    <input type="date" class="form-control form-control-sm" id="lote_fecha">
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="button" class="btn btn-success btn-sm w-100" onclick="guardarLoteCaducidad()">
+                                        <i class="fas fa-save me-1"></i><span id="lote_btn_txt">Agregar lote</span>
+                                    </button>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm w-100 d-none" id="lote_btn_cancelar" onclick="limpiarFormLote()">
+                                        Cancelar
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
     </div>
@@ -683,7 +867,7 @@ function cargarProductos(page, search) {
         + '&estado=' + encodeURIComponent(estado)
         + '&_=' + Date.now(); // evita respuestas cacheadas
 
-    $('#tbodyProductos').html('<tr><td colspan="12" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>');
+    $('#tbodyProductos').html('<tr><td colspan="13" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>');
 
     $.getJSON(url, function(res) {
         if (!res.success) return;
@@ -692,7 +876,7 @@ function cargarProductos(page, search) {
         var html = '';
 
         if (d.data.length === 0) {
-            html = '<tr><td colspan="12" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x d-block mb-2"></i>No hay productos</td></tr>';
+            html = '<tr><td colspan="13" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x d-block mb-2"></i>No hay productos</td></tr>';
         } else {
             $.each(d.data, function(i, p) {
                 var rentClass = 'text-success';
@@ -719,6 +903,7 @@ function cargarProductos(page, search) {
                     '<td>' + equivalenciaProducto(p) + '</td>' +
                     '<td>' + (parseFloat(p.valor_unidad || 0) > 0 ? '$' + formatoNumero(p.valor_unidad) : '-') + '</td>' +
                     '<td>' + (p.stock_minimo || 1) + '</td>' +
+                    '<td>' + badgeCaducidadProducto(p) + '</td>' +
                     '<td>' + badgeEstadoProducto(p) + '</td>' +
                     '<td>' +
                         '<button class="btn btn-sm btn-outline-primary me-1" onclick="editarProducto(' + p.id_producto + ')" title="Editar"><i class="fas fa-edit"></i></button>' +
@@ -908,6 +1093,7 @@ function editarProducto(id) {
         $('#p_stock_minimo').val(p.stock_minimo);
         $('#p_rentabilidad').val(p.rentabilidad);
         $('#p_tope').val(p.precio_maximo_regulado || '');
+        $('#p_umbral_caducidad').val(p.umbral_alerta_caducidad ? String(p.umbral_alerta_caducidad) : '');
         // El estado solo se edita en productos existentes
         $('#p_activo').val(parseInt(p.activo, 10) === 1 ? '1' : '0');
         $('#div_estado_producto').show();
@@ -950,6 +1136,7 @@ $('#modalProducto').on('show.bs.modal', function(e) {
         $('#p_fraccion').val(0);
         toggleTipoVenta();
         $('#p_stock_minimo').val(1);
+        $('#p_umbral_caducidad').val('');
         // Al crear el producto nace activo y el campo no se muestra
         $('#div_estado_producto').hide();
         $('#p_activo').val('1');
@@ -998,8 +1185,360 @@ $('#filtroEstado').on('change', function() {
     cargarProductos(1);
 });
 
+// ============================================================
+// CADUCIDAD
+// ============================================================
+var cadMesAviso = 1;          // meses con los que se está consultando
+var cadMesGeneral = 1;        // meses de aviso general del sistema
+var cadProducto = null;       // producto abierto en el detalle de lotes
+var cadProductosCargados = [];
+var ALERTA_CADUCIDAD_KEY = 'sig_alerta_caducidad_oculta';
+
+function fechaCorta(fecha) {
+    if (!fecha) return '-';
+    var partes = String(fecha).substring(0, 10).split('-');
+    return partes.length === 3 ? partes[2] + '/' + partes[1] + '/' + partes[0] : fecha;
+}
+
+function textoDias(dias) {
+    if (dias === null || dias === undefined) return '';
+    if (dias < 0) return 'vencido hace ' + Math.abs(dias) + ' día(s)';
+    if (dias === 0) return 'vence hoy';
+    return 'faltan ' + dias + ' día(s)';
+}
+
+function badgeCaducidadProducto(p) {
+    var fecha = p.proxima_caducidad;
+    if (!fecha) return '<small class="text-muted">Sin registro</small>';
+
+    var hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    var vence = new Date(fecha + 'T00:00:00');
+    var dias = Math.round((vence - hoy) / 86400000);
+    var limite = new Date(hoy.getTime());
+    limite.setMonth(limite.getMonth() + cadMesGeneral);
+
+    var clase = 'bg-light text-dark';
+    if (dias < 0) clase = 'bg-danger';
+    else if (vence <= limite) clase = 'bg-warning text-dark';
+
+    return '<span class="badge ' + clase + '" title="' + textoDias(dias) + '">' + fechaCorta(fecha) + '</span>';
+}
+
+function ocultarAlertaCaducidad() {
+    $('#alertaCaducidad').addClass('d-none').removeClass('d-flex');
+    try { localStorage.setItem(ALERTA_CADUCIDAD_KEY, new Date().toISOString().slice(0, 10)); } catch (e) {}
+}
+
+function cargarResumenCaducidad() {
+    $.getJSON(BASE_URL + '/caducidad/resumen', { meses: cadMesAviso }, function(res) {
+        if (!res.success) return;
+        var d = res.data;
+        cadMesGeneral = d.meses_general || 1;
+
+        var total = (d.productos_vencidos || 0) + (d.productos_proximos || 0);
+        $('#badgeCaducidad').toggleClass('d-none', total === 0).text(total);
+
+        if (total === 0) {
+            $('#alertaCaducidad').addClass('d-none').removeClass('d-flex');
+            return;
+        }
+
+        var texto = '';
+        if (d.productos_vencidos > 0) {
+            texto += '<strong>' + d.productos_vencidos + '</strong> producto(s) con lotes vencidos';
+        }
+        if (d.productos_proximos > 0) {
+            texto += (texto ? ' · ' : '') + '<strong>' + d.productos_proximos + '</strong> producto(s) que caducan en los próximos <strong>' + d.meses_aviso + ' mes(es)</strong>';
+        }
+        texto += ' · <strong>' + formatoNumero(d.unidades_en_riesgo) + '</strong> unidad(es) en riesgo de pérdida.';
+
+        if (d.detalle && d.detalle.length) {
+            var nombres = [];
+            $.each(d.detalle.slice(0, 3), function(i, p) {
+                nombres.push(escHtml(p.descripcion) + ' (' + fechaCorta(p.fecha_vencimiento) + ')');
+            });
+            texto += '<br><small>Ej: ' + nombres.join(', ') + (d.total_productos > 3 ? ' y ' + (d.total_productos - 3) + ' más' : '') + '</small>';
+        }
+
+        $('#alertaCaducidadTexto').html(texto);
+        $('#alertaCaducidadTitulo').text(d.productos_vencidos > 0 ? 'Hay productos vencidos o próximos a caducar' : 'Productos próximos a caducar');
+
+        var ocultaHoy = '';
+        try { ocultaHoy = localStorage.getItem(ALERTA_CADUCIDAD_KEY) || ''; } catch (e) {}
+        if (ocultaHoy !== new Date().toISOString().slice(0, 10)) {
+            $('#alertaCaducidad').removeClass('d-none').addClass('d-flex');
+        }
+    });
+}
+
+function pintarResumenCaducidad(d) {
+    var tarjetas = [
+        { clase: 'danger', icono: 'fa-times-circle', valor: d.productos_vencidos || 0, texto: 'Productos con lotes vencidos' },
+        { clase: 'warning', icono: 'fa-hourglass-half', valor: d.productos_proximos || 0, texto: 'Caducan en ' + (d.meses_aviso || 1) + ' mes(es)' },
+        { clase: 'secondary', icono: 'fa-boxes', valor: formatoNumero(d.unidades_en_riesgo || 0), texto: 'Unidades en riesgo' }
+    ];
+    var html = '';
+    $.each(tarjetas, function(i, t) {
+        html += '<div class="col-md-4"><div class="border rounded-3 p-2 h-100 bg-' + t.clase + '-subtle">' +
+            '<div class="d-flex align-items-center gap-2"><i class="fas ' + t.icono + ' text-' + t.clase + '"></i>' +
+            '<div><div class="fw-bold fs-5 lh-1">' + t.valor + '</div><small class="text-muted">' + t.texto + '</small></div></div></div></div>';
+    });
+    $('#cad_resumen').html(html);
+}
+
+function cargarProximosCaducidad() {
+    var estado = $('#cad_estado').val() || 'TODOS';
+    var buscar = $('#cad_buscar').val() || '';
+    $('#tbodyCaducidad').html('<tr><td colspan="6" class="text-center py-4"><i class="fas fa-spinner fa-spin"></i> Cargando...</td></tr>');
+
+    $.getJSON(BASE_URL + '/caducidad/proximos', { meses: cadMesAviso, estado: estado, buscar: buscar }, function(res) {
+        if (!res.success) return;
+        cadProductosCargados = res.data.productos || [];
+        pintarResumenCaducidad({ meses_aviso: cadMesAviso,
+            productos_vencidos: contarCaducidad('VENCIDO'),
+            productos_proximos: contarCaducidad('PROXIMO'),
+            unidades_en_riesgo: sumarUnidadesRiesgo() });
+
+        var html = '';
+        if (!cadProductosCargados.length) {
+            html = '<tr><td colspan="6" class="text-center text-muted py-4"><i class="fas fa-check-circle text-success fa-2x d-block mb-2"></i>' +
+                'Ningún producto caduca en los próximos ' + cadMesAviso + ' mes(es)</td></tr>';
+        } else {
+            $.each(cadProductosCargados, function(i, p) {
+                var lotesHtml = '';
+                $.each(p.lotes, function(j, l) {
+                    var clase = l.estado === 'VENCIDO' ? 'bg-danger' : (l.estado === 'PROXIMO' ? 'bg-warning text-dark' : 'bg-light text-dark');
+                    lotesHtml += '<span class="badge ' + clase + ' me-1 mb-1" title="' + textoDias(l.dias_restantes) + '">' +
+                        escHtml(l.codigo_lote) + ' · ' + fechaCorta(l.fecha_vencimiento) + ' · ' + l.cantidad + ' und</span>';
+                });
+                var aviso = p.meses_aviso + ' mes(es)' + (p.umbral_propio ? ' <i class="fas fa-star text-warning" title="Aviso propio de este producto"></i>' : '');
+
+                html += '<tr>' +
+                    '<td><strong>' + escHtml(p.descripcion) + '</strong><br><small class="text-muted">Cód. ' + escHtml(p.codigo) + '</small></td>' +
+                    '<td class="text-center">' + (p.stock || 0) + '</td>' +
+                    '<td>' + (lotesHtml || '-') + '</td>' +
+                    '<td class="text-nowrap">' + fechaCorta(p.fecha_mas_proxima) +
+                        (p.lotes_vencidos > 0 ? ' <span class="badge bg-danger">Vencido</span>' : ' <span class="badge bg-warning text-dark">Próximo</span>') + '</td>' +
+                    '<td class="text-center"><small>' + aviso + '</small></td>' +
+                    '<td class="text-center text-nowrap">' +
+                        '<button class="btn btn-sm btn-outline-primary me-1" onclick="abrirLotesCaducidad(' + p.id_producto + ')" title="Ver y editar fechas"><i class="fas fa-calendar-day"></i></button>' +
+                        '<button class="btn btn-sm btn-outline-secondary" onclick="editarProducto(' + p.id_producto + ')" title="Editar producto"><i class="fas fa-edit"></i></button>' +
+                    '</td></tr>';
+            });
+        }
+        $('#tbodyCaducidad').html(html);
+    });
+}
+
+function contarCaducidad(estado) {
+    var n = 0;
+    $.each(cadProductosCargados, function(i, p) {
+        if (estado === 'VENCIDO' && p.lotes_vencidos > 0) n++;
+        if (estado === 'PROXIMO' && p.lotes_proximos > 0) n++;
+    });
+    return n;
+}
+
+function sumarUnidadesRiesgo() {
+    var n = 0;
+    $.each(cadProductosCargados, function(i, p) { n += parseInt(p.unidades_en_riesgo, 10) || 0; });
+    return n;
+}
+
+function abrirLotesCaducidad(idProducto) {
+    $.getJSON(BASE_URL + '/caducidad/producto/' + idProducto, function(res) {
+        if (!res.success) { PNotify.error({ text: res.message }); return; }
+        cadProducto = res.data.producto;
+        $('#cardLotesCaducidad').removeClass('d-none');
+        $('#cad_prod_nombre').text(cadProducto.descripcion);
+        $('#cad_prod_info').html('Cód. ' + escHtml(cadProducto.codigo) +
+            ' · Stock: ' + (cadProducto.stock || 0) + ' unidad(es)' +
+            ' · Aviso: ' + cadProducto.meses_aviso + ' mes(es)' + (cadProducto.umbral_propio ? ' (propio del producto)' : ' (general)'));
+        pintarLotesCaducidad(res.data.lotes);
+        limpiarFormLote();
+        if ($('#cad_config_alcance').val() === 'PRODUCTO') {
+            $('#aviso_' + cadProducto.meses_aviso).prop('checked', true);
+        }
+        $('#cardLotesCaducidad')[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+}
+
+function pintarLotesCaducidad(lotes) {
+    var html = '';
+    if (!lotes || !lotes.length) {
+        html = '<tr><td colspan="5" class="text-center text-muted py-3">Este producto no tiene fechas de caducidad registradas.</td></tr>';
+    } else {
+        $.each(lotes, function(i, l) {
+            var clase = l.estado === 'VENCIDO' ? 'bg-danger' : (l.estado === 'PROXIMO' ? 'bg-warning text-dark' : 'bg-success');
+            var texto = l.estado === 'VENCIDO' ? 'Vencido' : (l.estado === 'PROXIMO' ? 'Próximo' : 'Vigente');
+            html += '<tr>' +
+                '<td><strong>' + escHtml(l.codigo_lote) + '</strong></td>' +
+                '<td class="text-center">' + l.cantidad + '</td>' +
+                '<td>' + fechaCorta(l.fecha_vencimiento) + '<br><small class="text-muted">' + textoDias(l.dias_restantes) + '</small></td>' +
+                '<td><span class="badge ' + clase + '">' + texto + '</span></td>' +
+                '<td class="text-center text-nowrap">' +
+                    '<button class="btn btn-sm btn-outline-primary me-1" title="Editar fecha" onclick="editarLoteCaducidad(' + l.id_lote + ',\'' +
+                        escHtml(l.codigo_lote).replace(/'/g, "\\'") + '\',' + l.cantidad + ',\'' + l.fecha_vencimiento + '\')"><i class="fas fa-edit"></i></button>' +
+                    '<button class="btn btn-sm btn-outline-danger" title="Eliminar lote" onclick="eliminarLoteCaducidad(' + l.id_lote + ')"><i class="fas fa-trash"></i></button>' +
+                '</td></tr>';
+        });
+    }
+    $('#tbodyLotesCaducidad').html(html);
+}
+
+function limpiarFormLote() {
+    $('#lote_id').val(0);
+    $('#lote_codigo').val('');
+    $('#lote_cantidad').val(0);
+    $('#lote_fecha').val('');
+    $('#lote_btn_txt').text('Agregar lote');
+    $('#lote_btn_cancelar').addClass('d-none');
+}
+
+function editarLoteCaducidad(id, codigo, cantidad, fecha) {
+    $('#lote_id').val(id);
+    $('#lote_codigo').val(codigo);
+    $('#lote_cantidad').val(cantidad);
+    $('#lote_fecha').val(fecha);
+    $('#lote_btn_txt').text('Actualizar');
+    $('#lote_btn_cancelar').removeClass('d-none');
+    $('#lote_fecha').focus();
+}
+
+function cerrarDetalleCaducidad() {
+    $('#cardLotesCaducidad').addClass('d-none');
+    cadProducto = null;
+    limpiarFormLote();
+}
+
+function guardarLoteCaducidad() {
+    if (!cadProducto) { PNotify.error({ text: 'Seleccione un producto' }); return; }
+
+    var codigo = ($('#lote_codigo').val() || '').trim();
+    var cantidad = parseInt($('#lote_cantidad').val(), 10);
+    var fecha = $('#lote_fecha').val();
+
+    if (!codigo) { PNotify.error({ text: 'Escriba el número de lote' }); $('#lote_codigo').focus(); return; }
+    if (isNaN(cantidad) || cantidad < 0) { PNotify.error({ text: 'La cantidad no puede ser negativa' }); $('#lote_cantidad').focus(); return; }
+    if (!fecha) { PNotify.error({ text: 'Seleccione la fecha de caducidad' }); $('#lote_fecha').focus(); return; }
+
+    $.ajax({
+        url: BASE_URL + '/caducidad/lote/guardar',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({
+            id_producto: cadProducto.id_producto,
+            id_lote: parseInt($('#lote_id').val(), 10) || 0,
+            codigo_lote: codigo,
+            cantidad: cantidad,
+            fecha_vencimiento: fecha
+        }),
+        success: function(res) {
+            if (!res.success) { PNotify.error({ text: res.message }); return; }
+            PNotify.success({ text: res.message });
+            pintarLotesCaducidad(res.data.lotes);
+            limpiarFormLote();
+            cargarProximosCaducidad();
+            cargarResumenCaducidad();
+            cargarProductos(currentPage);
+        },
+        error: function(xhr) {
+            PNotify.error({ text: (xhr.responseJSON && xhr.responseJSON.message) || 'Error al guardar el lote' });
+        }
+    });
+}
+
+function eliminarLoteCaducidad(id) {
+    if (!cadProducto) return;
+    SIG_confirmar('Se eliminará el lote y su fecha de caducidad.', '¿Eliminar lote?', function() {
+        $.ajax({
+            url: BASE_URL + '/caducidad/lote/eliminar',
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ id_lote: id }),
+            success: function(res) {
+                if (!res.success) { PNotify.error({ text: res.message }); return; }
+                PNotify.success({ text: res.message });
+                abrirLotesCaducidad(cadProducto.id_producto);
+                cargarProximosCaducidad();
+                cargarResumenCaducidad();
+                cargarProductos(currentPage);
+            },
+            error: function(xhr) {
+                PNotify.error({ text: (xhr.responseJSON && xhr.responseJSON.message) || 'Error al eliminar el lote' });
+            }
+        });
+    });
+}
+
+function guardarAvisoCaducidad() {
+    var meses = parseInt($('input[name="meses_aviso"]:checked').val(), 10) || 1;
+    var alcance = $('#cad_config_alcance').val();
+
+    if (alcance === 'PRODUCTO' && !cadProducto) {
+        PNotify.error({ text: 'Abra primero el detalle de un producto (botón de la columna Acciones)' });
+        return;
+    }
+
+    var payload = alcance === 'PRODUCTO'
+        ? { id_producto: cadProducto.id_producto, umbral: meses }
+        : { meses_aviso: meses };
+
+    $.ajax({
+        url: BASE_URL + '/caducidad/configuracion',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify(payload),
+        success: function(res) {
+            if (!res.success) { PNotify.error({ text: res.message }); return; }
+            PNotify.success({ text: res.message });
+            if (alcance === 'GENERAL') cadMesGeneral = meses;
+            cadMesAviso = meses;
+            if (alcance === 'PRODUCTO') abrirLotesCaducidad(cadProducto.id_producto);
+            cargarProximosCaducidad();
+            cargarResumenCaducidad();
+            cargarProductos(currentPage);
+        },
+        error: function(xhr) {
+            PNotify.error({ text: (xhr.responseJSON && xhr.responseJSON.message) || 'Error al guardar el aviso' });
+        }
+    });
+}
+
+$('#modalCaducidad').on('show.bs.modal', function() {
+    $('#aviso_' + cadMesAviso).prop('checked', true);
+    cerrarDetalleCaducidad();
+    cargarProximosCaducidad();
+    cargarResumenCaducidad();
+});
+
+var cadBuscarTimer;
+$('#cad_buscar').on('keyup', function() {
+    clearTimeout(cadBuscarTimer);
+    cadBuscarTimer = setTimeout(cargarProximosCaducidad, 350);
+});
+$('#cad_estado').on('change', cargarProximosCaducidad);
+$('#cad_config_alcance').on('change', function() {
+    var esProducto = $(this).val() === 'PRODUCTO';
+    if (esProducto && cadProducto) {
+        $('#aviso_' + cadProducto.meses_aviso).prop('checked', true);
+    } else {
+        $('#aviso_' + cadMesGeneral).prop('checked', true);
+    }
+});
+
 // Cargar al inicio
 $(function() {
     cargarProductos(1);
+
+    // El aviso de caducidad se muestra al entrar a Productos
+    $.getJSON(BASE_URL + '/caducidad/configuracion', function(res) {
+        if (res.success && res.data && res.data.general) {
+            cadMesGeneral = res.data.general;
+            cadMesAviso = res.data.general;
+        }
+        cargarResumenCaducidad();
+    });
 });
 </script>
