@@ -61,6 +61,26 @@ class Cliente
         return $this->db->fetchOne("SELECT * FROM vb_clientes WHERE id_cliente = :id", ['id' => $id]);
     }
 
+    /**
+     * Cliente que se asigna por defecto en el POS.
+     * Prefiere el cliente "CLIENTE GENERAL"; si no existe usa el primer cliente activo.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function obtenerPredeterminado(): ?array
+    {
+        $general = $this->db->fetchOne(
+            "SELECT * FROM vb_clientes WHERE activo = 1 AND UPPER(TRIM(nombre)) = 'CLIENTE GENERAL' ORDER BY id_cliente ASC LIMIT 1"
+        );
+        if ($general !== null) {
+            return $general;
+        }
+
+        return $this->db->fetchOne(
+            "SELECT * FROM vb_clientes WHERE activo = 1 ORDER BY id_cliente ASC LIMIT 1"
+        );
+    }
+
     /** @param array<string, mixed> $data */
     public function crear(array $data): int
     {
