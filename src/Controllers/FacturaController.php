@@ -6,6 +6,7 @@ use SIG\Core\Response;
 use SIG\Core\View;
 use SIG\Core\Session;
 use SIG\Core\Database;
+use SIG\Models\Cliente;
 use SIG\Models\Factura;
 use SIG\Models\Producto;
 use SIG\Models\TurnoCaja;
@@ -52,6 +53,7 @@ class FacturaController
 
         return $view->render('facturacion/index', [
             'title'       => 'Facturación',
+            'clientePredeterminado' => (new Cliente())->obtenerPredeterminado(),
             'productos'   => $prodModel->buscar(''),
             'catalogos'   => $prodModel->obtenerCatalogos(),
             'isAdmin'     => RoleMiddleware::isAdmin(),
@@ -129,10 +131,18 @@ class FacturaController
             Response::error('Debe agregar al menos un producto', 422);
         }
 
+        $idCliente = (int)($data['id_cliente'] ?? 0);
+        if ($idCliente <= 0) {
+            $idCliente = (int)((new Cliente())->obtenerPredeterminado()['id_cliente'] ?? 0);
+        }
+        if ($idCliente <= 0) {
+            Response::error('No hay clientes activos registrados. Crea un cliente antes de facturar.', 422);
+        }
+
         try {
             $result = $this->model->crear(
                 [
-                    'id_cliente'   => (int)($data['id_cliente'] ?? 1),
+                    'id_cliente'   => $idCliente,
                     'tipo_pago'    => $data['tipo_pago'] ?? 'EFECTIVO',
                     'venta_credito' => filter_var($data['venta_credito'] ?? false, FILTER_VALIDATE_BOOLEAN),
                     'fecha_vencimiento' => $data['fecha_vencimiento'] ?? null,

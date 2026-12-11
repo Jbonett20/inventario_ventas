@@ -303,7 +303,7 @@ class Factura
                 [
                     'uuid'  => \SIG\Helpers\Security::generateUUID(),
                     'cod'   => $codigo,
-                    'cli'   => $data['id_cliente'] ?? 1,
+                    'cli'   => (int)($data['id_cliente'] ?? 0),
                     'vend'  => $idVendedor,
                     'vendreg' => !empty($data['id_vendedor_registrado']) ? (int)$data['id_vendedor_registrado'] : null,
                     'turno' => $idTurno,
@@ -484,7 +484,7 @@ class Factura
         if ($cliente === null) {
             throw new \RuntimeException('El cliente seleccionado no existe.');
         }
-        if ((int)$cliente['id_cliente'] === 1 || mb_strtoupper(trim((string)$cliente['nombre']), 'UTF-8') === 'CLIENTE GENERAL') {
+        if (mb_strtoupper(trim((string)$cliente['nombre']), 'UTF-8') === 'CLIENTE GENERAL') {
             throw new \RuntimeException('Las ventas a crédito requieren un cliente distinto de CLIENTE GENERAL.');
         }
         if ((int)$cliente['activo'] !== 1) {

@@ -133,9 +133,20 @@
                     </button>
                 </div>
                 <div class="p-3 bg-light rounded-3" id="clienteInfo">
-                    <input type="hidden" id="id_cliente" value="1">
-                    <strong id="clienteNombre">CLIENTE GENERAL</strong>
-                    <br><small class="text-muted" id="clienteDoc">CC: 12345</small>
+                    <?php
+                        $clientePOS = $clientePredeterminado ?? null;
+                        $esClienteGeneral = $clientePOS !== null
+                            && mb_strtoupper(trim((string)$clientePOS['nombre']), 'UTF-8') === 'CLIENTE GENERAL';
+                    ?>
+                    <input type="hidden" id="id_cliente" value="<?= (int)($clientePOS['id_cliente'] ?? 0) ?>">
+                    <input type="hidden" id="clienteEsGeneral" value="<?= $esClienteGeneral ? '1' : '0' ?>">
+                    <?php if ($clientePOS === null): ?>
+                    <strong id="clienteNombre" class="text-danger">Sin clientes activos</strong>
+                    <br><small class="text-muted" id="clienteDoc">Registra un cliente para facturar</small>
+                    <?php else: ?>
+                    <strong id="clienteNombre"><?= \SIG\Core\View::esc($clientePOS['nombre']) ?></strong>
+                    <br><small class="text-muted" id="clienteDoc"><?= \SIG\Core\View::esc($clientePOS['tipo_documento']) ?>: <?= \SIG\Core\View::esc($clientePOS['documento']) ?></small>
+                    <?php endif; ?>
                 </div>
                 <div class="mt-2" id="busquedaCliente" style="display:none;">
                     <input type="text" class="form-control form-control-sm" id="buscarCliente" placeholder="Buscar cliente...">
@@ -1504,10 +1515,15 @@ function limpiarPagos() {
 // ===== CLIENTE =====
 var clientePOSSeleccionado = false;
 
+// El cliente por defecto viene de la base de datos (vb_clientes), no está fijado en el código.
+function esClienteGeneralPOS() {
+    return $('#clienteEsGeneral').val() === '1';
+}
+
 function cambiarModoCredito() {
     $('#fechaCreditoWrap').toggle($('#ventaCredito').is(':checked'));
     if ($('#ventaCredito').is(':checked')
-        && (!clientePOSSeleccionado || parseInt($('#id_cliente').val(), 10) === 1)) {
+        && (!clientePOSSeleccionado || esClienteGeneralPOS())) {
         PNotify.info({ text: 'Selecciona un cliente distinto de CLIENTE GENERAL para financiar la venta.' });
     }
     calcularCambio();
@@ -1535,6 +1551,7 @@ $('#buscarCliente').on('keyup', function() {
 function seleccionarCliente(id, nombre, tipoDoc, doc) {
     $('#id_cliente').val(id);
     clientePOSSeleccionado = true;
+    $('#clienteEsGeneral').val(nombre.trim().toUpperCase() === 'CLIENTE GENERAL' ? '1' : '0');
     $('#clienteNombre').text(nombre);
     $('#clienteDoc').text(tipoDoc + ': ' + doc);
     $('#busquedaCliente').hide();
@@ -1686,7 +1703,7 @@ function facturar(tipo) {
     var totalPagar = totalAPagar();
     var ventaCredito = $('#ventaCredito').is(':checked');
 
-    if (ventaCredito && (!clientePOSSeleccionado || parseInt($('#id_cliente').val(), 10) === 1)) {
+    if (ventaCredito && (!clientePOSSeleccionado || esClienteGeneralPOS())) {
         PNotify.error({ text: 'Selecciona un cliente activo distinto de CLIENTE GENERAL para vender a crÃ©dito.' });
         return;
     }
@@ -1724,7 +1741,7 @@ function facturar(tipo) {
     }
 
     var data = {
-        id_cliente: parseInt($('#id_cliente').val()) || 1,
+        id_cliente: parseInt($('#id_cliente').val(), 10) || 0,
         tipo_pago: ventaCredito ? 'CREDITO' : metodoSeleccionado(),
         venta_credito: ventaCredito,
         fecha_vencimiento: ventaCredito ? ($('#fechaVencimientoCredito').val() || null) : null,
