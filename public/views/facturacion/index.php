@@ -62,7 +62,7 @@
                     <table class="table table-hover align-middle mb-0 table-sm">
                         <thead class="table-light" style="position:sticky;top:0;z-index:1">
                             <tr>
-                                <th style="width:60px">CÃ³digo</th>
+                                <th style="width:60px">Código</th>
                                 <th>Producto</th>
                                 <th style="width:90px">Precio</th>
                                 <th style="width:70px">Stock</th>
@@ -149,8 +149,19 @@
                     <?php endif; ?>
                 </div>
                 <div class="mt-2" id="busquedaCliente" style="display:none;">
-                    <input type="text" class="form-control form-control-sm" id="buscarCliente" placeholder="Buscar cliente...">
-                    <div id="resultadosClientes" class="list-group mt-1" style="max-height:150px;overflow-y:auto;display:none;"></div>
+                    <input type="search" class="form-control form-control-sm mb-1" id="buscarClienteSelect" placeholder="Buscar cliente por nombre o documento...">
+                    <select class="form-select form-select-sm" id="selectCliente">
+                        <option value="">Seleccione un cliente activo</option>
+                        <?php foreach (($clientes ?? []) as $cliente): ?>
+                        <option value="<?= (int)$cliente['id_cliente'] ?>"
+                                data-nombre="<?= \SIG\Core\View::esc($cliente['nombre']) ?>"
+                                data-tipo="<?= \SIG\Core\View::esc($cliente['tipo_documento'] ?? 'CC') ?>"
+                                data-documento="<?= \SIG\Core\View::esc($cliente['documento'] ?? '') ?>"
+                                <?= (int)$cliente['id_cliente'] === (int)($clientePOS['id_cliente'] ?? 0) ? 'selected' : '' ?>>
+                            <?= \SIG\Core\View::esc($cliente['nombre']) ?> - <?= \SIG\Core\View::esc($cliente['documento'] ?? '') ?>
+                        </option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
             </div>
         </div>
@@ -183,8 +194,19 @@
                         </label>
                     </div>
                     <div id="busquedaVendedor" style="display:none;">
-                        <input type="text" class="form-control form-control-sm" id="buscarVendedor" placeholder="Buscar por cÃ©dula, cÃ³digo o nombre...">
-                        <div id="resultadosVendedores" class="list-group mt-1" style="max-height:150px;overflow-y:auto;display:none;"></div>
+                        <input type="search" class="form-control form-control-sm mb-1" id="buscarVendedorSelect" placeholder="Buscar vendedor por nombre, código o cédula...">
+                        <select class="form-select form-select-sm" id="selectVendedor">
+                            <option value="">Seleccione un vendedor registrado</option>
+                            <?php foreach (($vendedores ?? []) as $vendedor): ?>
+                            <option value="<?= (int)$vendedor['id_vendedor'] ?>"
+                                    data-nombre="<?= \SIG\Core\View::esc($vendedor['nombre']) ?>"
+                                    data-codigo="<?= \SIG\Core\View::esc($vendedor['codigo'] ?? '') ?>"
+                                    data-cedula="<?= \SIG\Core\View::esc($vendedor['cedula'] ?? '') ?>"
+                                    data-comision="<?= (float)($vendedor['comision'] ?? 0) ?>">
+                                <?= \SIG\Core\View::esc($vendedor['nombre']) ?> - <?= \SIG\Core\View::esc($vendedor['codigo'] ?? '') ?>
+                            </option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                 </div>
             </div>
@@ -227,7 +249,7 @@
                     <small class="text-muted fw-normal">se puede pagar con varias</small>
                 </h6>
 
-                <!-- MÃ©todo con el que se agrega el pago -->
+                <!-- Método con el que se agrega el pago -->
                 <div class="d-flex flex-wrap gap-2 mb-2" id="metodosPago">
                     <?php
                     $metodos = ['EFECTIVO', 'NEQUI', 'DAVIPLATA', 'ADDI', 'TRANSFERENCIA', 'OTROS'];
@@ -244,7 +266,7 @@
                 <div class="form-check form-switch mb-2">
                     <input class="form-check-input" type="checkbox" id="ventaCredito" onchange="cambiarModoCredito()">
                     <label class="form-check-label fw-semibold" for="ventaCredito">Financiar saldo pendiente al cliente</label>
-                    <div class="form-text">Selecciona un cliente activo. Los pagos registrados sÃ­ ingresan a caja; el saldo queda en cartera.</div>
+                    <div class="form-text">Selecciona un cliente activo. Los pagos registrados sí ingresan a caja; el saldo queda en cartera.</div>
                 </div>
                 <div class="mb-2 ms-4" id="fechaCreditoWrap" style="display:none;">
                     <label class="form-label small fw-semibold" for="fechaVencimientoCredito">Vencimiento (opcional)</label>
@@ -256,7 +278,7 @@
                         <span class="input-group-text">$</span>
                         <input type="number" class="form-control" id="pagoMonto" min="0" step="100" value=""
                                placeholder="Monto" onkeydown="if(event.key==='Enter'){event.preventDefault();agregarPago();}">
-                        <button class="btn btn-primary" type="button" onclick="agregarPago()" title="Agregar el pago con el mÃ©todo seleccionado">
+                        <button class="btn btn-primary" type="button" onclick="agregarPago()" title="Agregar el pago con el método seleccionado">
                             <i class="fas fa-plus"></i>
                         </button>
                         <button class="btn btn-outline-secondary" type="button" onclick="agregarPagoRestante()" title="Cubrir lo que falta">
@@ -339,7 +361,7 @@
 function abrirTurno() {
     var base = Number($('#inputBaseInicial').val());
     if (!Number.isFinite(base) || base < 0) {
-        PNotify.error({ text: 'Ingresa una base inicial vÃ¡lida' });
+        PNotify.error({ text: 'Ingresa una base inicial válida' });
         return;
     }
 
@@ -459,12 +481,12 @@ function cargarResumenTurno() {
                 '<tr><td>Egresos en efectivo</td><td class="text-end">-$' + formatoNumero(r.data.egreso_efectivo) + '</td></tr>' +
                 '<tr class="table-light fw-bold"><td>Efectivo esperado</td><td class="text-end">$' + formatoNumero(r.data.efectivo_esperado) + '</td></tr>' +
                 '</tbody></table></div>' +
-                '<div class="small text-muted mb-2">El cambio ya estÃ¡ descontado de los pagos de efectivo y no se vuelve a restar.</div>';
+                '<div class="small text-muted mb-2">El cambio ya está descontado de los pagos de efectivo y no se vuelve a restar.</div>';
 
             if (r.data.medios_no_efectivos && r.data.medios_no_efectivos.length) {
                 html += '<div class="small fw-bold mb-1">Movimientos por medios no efectivos</div>' +
                     '<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr>' +
-                    '<th>MÃ©todo</th><th class="text-end">Ventas</th><th class="text-end">Devoluciones</th><th class="text-end">Egresos</th>' +
+                    '<th>Método</th><th class="text-end">Ventas</th><th class="text-end">Devoluciones</th><th class="text-end">Egresos</th>' +
                     '</tr></thead><tbody>';
                 $.each(r.data.medios_no_efectivos, function(i, m) {
                     html += '<tr><td>' + escHtml2(m.metodo) + '</td>' +
@@ -511,7 +533,7 @@ $('#inputEfectivoContado').on('input', actualizarDiferenciaTurno);
 function cerrarTurno() {
     var efectivoContado = Number($('#inputEfectivoContado').val());
     if (!Number.isFinite(efectivoContado) || efectivoContado < 0) {
-        PNotify.error({ text: 'Ingresa un efectivo contado vÃ¡lido' });
+        PNotify.error({ text: 'Ingresa un efectivo contado válido' });
         return;
     }
     if (!resumenTurnoActual) {
@@ -577,24 +599,24 @@ actualizarReloj();
 var scannerTimer;
 var scannerBuffer = '';
 var scannerLastTime = 0;
-// Si hay menos de 50ms entre teclas, es un escÃ¡ner
+// Si hay menos de 50ms entre teclas, es un escáner
 var SCANNER_THRESHOLD = 50;
 
 $(document).on('keydown', function(e) {
-    // Si el foco estÃ¡ en el input de bÃºsqueda
+    // Si el foco está en el input de búsqueda
     if (!$('#buscarProducto').is(':focus')) return;
 
     var now = Date.now();
     var timeDiff = now - scannerLastTime;
     scannerLastTime = now;
 
-    // Enter del escÃ¡ner o manual
+    // Enter del escáner o manual
     if (e.key === 'Enter') {
         e.preventDefault();
         var q = $('#buscarProducto').val().trim();
 
         if (scannerBuffer.length > 3 && timeDiff < SCANNER_THRESHOLD) {
-            // Vino de un escÃ¡ner - usar buffer
+            // Vino de un escáner - usar buffer
             q = scannerBuffer;
         }
 
@@ -620,7 +642,7 @@ $(document).on('keydown', function(e) {
                         p.unidades_intermedias||0,
                         p.unidad_cerrada||1
                     );
-                    // Si hay mÃ¡s de un resultado, mostrar los demÃ¡s
+                    // Si hay más de un resultado, mostrar los demás
                     if (r.data.length > 1) {
                         mostrarResultadosBusqueda(r.data);
                     }
@@ -634,7 +656,7 @@ $(document).on('keydown', function(e) {
         return;
     }
 
-    // Detectar escÃ¡ner por velocidad de tipeo
+    // Detectar escáner por velocidad de tipeo
     if (timeDiff < SCANNER_THRESHOLD && e.key.length === 1) {
         scannerBuffer += e.key;
     } else if (e.key.length === 1) {
@@ -890,10 +912,10 @@ function cargarProductosPos() {
                     '<i class="fas fa-cart-plus"></i></button></td></tr>';
             });
         }        $('#tbodyProductosPos').html(html);
-        $('#infoProdPag').text('PÃ¡g ' + d.page + ' de ' + d.totalPages + ' (' + d.total + ' prod.)');
-        $('#infoProdPagBottom').text('PÃ¡gina ' + d.page + ' de ' + d.totalPages + ' â€” ' + d.total + ' producto(s)');
+        $('#infoProdPag').text('Pág ' + d.page + ' de ' + d.totalPages + ' (' + d.total + ' prod.)');
+        $('#infoProdPagBottom').text('Página ' + d.page + ' de ' + d.totalPages + ' — ' + d.total + ' producto(s)');
 
-        // PaginaciÃ³n
+        // Paginación
         var pagHtml = '';
         if (d.totalPages > 1) {
             pagHtml += '<li class="page-item ' + (d.page <= 1 ? 'disabled' : '') + '"><a class="page-link" href="#" onclick="prodPagina=' + (d.page-1) + ';cargarProductosPos();return false;">&laquo;</a></li>';
@@ -1482,7 +1504,7 @@ function agregarPago() {
 
 function agregarPagoRestante() {
     var falta = totalAPagar() - totalPagado();
-    if (falta <= 0) { PNotify.info({ text: 'La venta ya estÃ¡ cubierta' }); return; }
+    if (falta <= 0) { PNotify.info({ text: 'La venta ya está cubierta' }); return; }
 
     pagos.push({ metodo: metodoSeleccionado(), monto: Math.round(falta * 100) / 100 });
     $('#pagoMonto').val('');
@@ -1512,7 +1534,7 @@ function calcularCambio() {
     $('#lblPagado').text('$' + formatoNumero(pagado));
 
     if (falta > 0.009 && $('#ventaCredito').is(':checked')) {
-        $('#lblFaltaTxt').text('Saldo a crÃ©dito');
+        $('#lblFaltaTxt').text('Saldo a crédito');
         $('#lblFalta').removeClass('text-success text-danger').addClass('text-warning').text('$' + formatoNumero(falta));
     } else if (falta > 0.009) {
         $('#lblFaltaTxt').text('Falta');
@@ -1551,21 +1573,31 @@ function cambiarModoCredito() {
 
 function cambiarCliente() {
     $('#busquedaCliente').toggle();
-    if ($('#busquedaCliente').is(':visible')) $('#buscarCliente').focus();
+    if ($('#busquedaCliente').is(':visible')) $('#buscarClienteSelect').focus();
 }
 
-$('#buscarCliente').on('keyup', function() {
-    var q = $(this).val();
-    if (q.length < 2) { $('#resultadosClientes').hide(); return; }
-    $.getJSON(BASE_URL+'/clientes/buscar', { q: q }, function(r) {
-        if (!r.success || !r.data.length) { $('#resultadosClientes').hide(); return; }
-        var html = '';
-        $.each(r.data, function(i, c) {
-            html += '<button type="button" class="list-group-item list-group-item-action" onclick="seleccionarCliente(' + c.id_cliente + ',\'' + escHtml2(c.nombre).replace(/'/g,"\\'") + '\',\'' + c.tipo_documento + '\',\'' + escHtml2(c.documento) + '\')">' +
-                '<strong>' + escHtml2(c.nombre) + '</strong><br><small class="text-muted">' + c.tipo_documento + ': ' + c.documento + '</small></button>';
-        });
-        $('#resultadosClientes').html(html).show();
+$('#buscarClienteSelect').on('input', function() {
+    var texto = $(this).val().trim().toLowerCase();
+    $('#selectCliente option').each(function() {
+        if (!$(this).val()) {
+            $(this).prop('hidden', false);
+            return;
+        }
+        var contenido = ($(this).text() + ' ' + ($(this).data('documento') || '')).toLowerCase();
+        $(this).prop('hidden', texto !== '' && contenido.indexOf(texto) === -1);
     });
+});
+
+$('#selectCliente').on('change', function() {
+    var option = $(this).find('option:selected');
+    var id = parseInt($(this).val(), 10);
+    if (!id) return;
+    seleccionarCliente(
+        id,
+        option.data('nombre') || '',
+        option.data('tipo') || 'CC',
+        option.data('documento') || ''
+    );
 });
 
 function seleccionarCliente(id, nombre, tipoDoc, doc) {
@@ -1575,8 +1607,6 @@ function seleccionarCliente(id, nombre, tipoDoc, doc) {
     $('#clienteNombre').text(nombre);
     $('#clienteDoc').text(tipoDoc + ': ' + doc);
     $('#busquedaCliente').hide();
-    $('#resultadosClientes').hide();
-    $('#buscarCliente').val('');
     calcularCambio();
 }
 
@@ -1584,10 +1614,8 @@ function seleccionarCliente(id, nombre, tipoDoc, doc) {
 // Por defecto la venta queda a nombre del usuario logueado (caja).
 // Opcionalmente se puede asignar a un vendedor registrado.
 var usuarioCajaNombre = <?= json_encode($usuarioNombre ?? 'Usuario') ?>;
-var timerVendPos = null;
-
 function toggleVendedorVenta() {
-    // Si ya estÃ¡ abierto, cerrar
+    // Si ya está abierto, cerrar
     if ($('#panelVendedorVenta').is(':visible')) {
         $('#panelVendedorVenta').hide();
         return;
@@ -1606,7 +1634,7 @@ function toggleVendedorVenta() {
     $('#panelVendedorVenta').show();
 
     if (asignado) {
-        $('#buscarVendedor').focus();
+        $('#buscarVendedorSelect').focus();
     }
 }
 
@@ -1615,14 +1643,28 @@ function cambiarTipoVendedor(el) {
 
     if ($(el).val() === 'REGISTRADO') {
         $('#busquedaVendedor').show();
-        $('#buscarVendedor').focus();
+        $('#buscarVendedorSelect').focus();
     } else {
         $('#busquedaVendedor').hide();
-        $('#resultadosVendedores').hide();
-        $('#buscarVendedor').val('');
         resetVendedorVenta();
     }
 }
+
+$('#buscarVendedorSelect').on('input', function() {
+    var texto = $(this).val().trim().toLowerCase();
+    $('#selectVendedor option').each(function() {
+        if (!$(this).val()) {
+            $(this).prop('hidden', false);
+            return;
+        }
+        var contenido = (
+            $(this).text() + ' ' +
+            ($(this).data('codigo') || '') + ' ' +
+            ($(this).data('cedula') || '')
+        ).toLowerCase();
+        $(this).prop('hidden', texto !== '' && contenido.indexOf(texto) === -1);
+    });
+});
 
 function resetVendedorVenta() {
     $('#id_vendedor_registrado').val('');
@@ -1631,29 +1673,17 @@ function resetVendedorVenta() {
     $('#vendedorInfo').removeClass('border border-primary');
 }
 
-$('#buscarVendedor').on('input', function() {
-    var q = $(this).val().trim();
-    if (q.length < 2) { $('#resultadosVendedores').hide(); return; }
-
-    clearTimeout(timerVendPos);
-    timerVendPos = setTimeout(function() {
-        $.getJSON(BASE_URL + '/vendedores/buscar', { q: q }, function(r) {
-            if (!r.success || !r.data.length) {
-                $('#resultadosVendedores').html('<div class="list-group-item text-muted small">Sin resultados</div>').show();
-                return;
-            }
-            var html = '';
-            $.each(r.data, function(i, v) {
-                var com = parseFloat(v.comision) || 0;
-                html += '<button type="button" class="list-group-item list-group-item-action py-2" onclick="seleccionarVendedor(' + v.id_vendedor + ',\'' +
-                    escHtml2(v.nombre).replace(/'/g, "\\'") + '\',\'' + escHtml2(v.codigo) + '\',\'' + escHtml2(v.cedula || '') + '\',' + com + ')">' +
-                    '<strong>' + escHtml2(v.nombre) + '</strong> <span class="badge bg-light text-dark">' + escHtml2(v.codigo) + '</span>' +
-                    (v.cedula ? '<br><small class="text-muted">CC: ' + escHtml2(v.cedula) + '</small>' : '') +
-                    ' <small class="text-muted">A· Comisión ' + com + '%</small></button>';
-            });
-            $('#resultadosVendedores').html(html).show();
-        });
-    }, 300);
+$('#selectVendedor').on('change', function() {
+    var option = $(this).find('option:selected');
+    var id = parseInt($(this).val(), 10);
+    if (!id) return;
+    seleccionarVendedor(
+        id,
+        option.data('nombre') || '',
+        option.data('codigo') || '',
+        option.data('cedula') || '',
+        parseFloat(option.data('comision')) || 0
+    );
 });
 
 function seleccionarVendedor(id, nombre, codigo, cedula, comision) {
@@ -1661,8 +1691,6 @@ function seleccionarVendedor(id, nombre, codigo, cedula, comision) {
     $('#vendedorNombre').text(nombre);
     $('#vendedorDetalle').text(codigo + (cedula ? ' A· CC: ' + cedula : '') + ' A· Comisión ' + comision + '%');
     $('#vendedorInfo').addClass('border border-primary');
-    $('#resultadosVendedores').hide();
-    $('#buscarVendedor').val('');
     $('#busquedaVendedor').hide();
     $('#panelVendedorVenta').hide();
     PNotify.success({ text: 'Venta asignada a ' + nombre });
@@ -1681,7 +1709,7 @@ $(document).on('keyup', '#descuentoValor', function() { actualizarCarrito(); });
 
 // ===== FACTURAR =====
 function facturar(tipo) {
-    if (carrito.length === 0) { PNotify.error({ text: 'Carrito vacÃ­o' }); return; }
+    if (carrito.length === 0) { PNotify.error({ text: 'Carrito vacío' }); return; }
 
     // Validar stock de todos los productos antes de enviar
     for (var i = 0; i < carrito.length; i++) {
@@ -1724,11 +1752,11 @@ function facturar(tipo) {
     var ventaCredito = $('#ventaCredito').is(':checked');
 
     if (ventaCredito && (!clientePOSSeleccionado || esClienteGeneralPOS())) {
-        PNotify.error({ text: 'Selecciona un cliente activo distinto de CLIENTE GENERAL para vender a crÃ©dito.' });
+        PNotify.error({ text: 'Selecciona un cliente activo distinto de CLIENTE GENERAL para vender a crédito.' });
         return;
     }
 
-    // Si no agregaron pagos, se cobra todo con el mÃ©todo seleccionado
+    // Si no agregaron pagos, se cobra todo con el método seleccionado
     if (!pagos.length && !ventaCredito) {
         pagos.push({ metodo: metodoSeleccionado(), monto: totalPagar });
         calcularCambio();
@@ -1844,7 +1872,7 @@ function enviarFE(idFactura, codigo) {
             }
         },
         error: function() {
-            PNotify.error({ text: 'Error de conexiÃ³n con la DIAN', hide: false });
+            PNotify.error({ text: 'Error de conexión con la DIAN', hide: false });
         }
     });
 }
@@ -1860,7 +1888,7 @@ $(document).on('keydown', function(e) {
     if (e.key === 'F9') { e.preventDefault(); toggleVendedorVenta(); }
 });
 
-// Recargar productos despuÃ©s de facturar
+// Recargar productos después de facturar
 function recargarVista() {
     cargarProductosPos();
     $('#buscarProducto').focus();

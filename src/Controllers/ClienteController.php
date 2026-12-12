@@ -4,6 +4,7 @@ namespace SIG\Controllers;
 use SIG\Core\Request;
 use SIG\Core\Response;
 use SIG\Core\View;
+use SIG\Helpers\TextValidator;
 use SIG\Models\Cliente;
 
 class ClienteController
@@ -51,6 +52,15 @@ class ClienteController
         }
 
         try {
+            $data['documento'] = TextValidator::normalize((string)$data['documento'], 15);
+            $data['nombre'] = TextValidator::normalize((string)$data['nombre'], 150);
+            foreach (['direccion', 'telefono', 'email', 'observaciones'] as $campo) {
+                if (array_key_exists($campo, $data)) {
+                    $limite = $campo === 'observaciones' ? 500 : 150;
+                    $data[$campo] = TextValidator::normalizeOptional((string)$data[$campo], $limite);
+                }
+            }
+
             if ($id > 0) {
                 $this->model->actualizar($id, $data);
                 Response::success(null, 'Cliente actualizado');
@@ -58,6 +68,8 @@ class ClienteController
                 $newId = $this->model->crear($data);
                 Response::success(['id' => $newId], 'Cliente creado');
             }
+        } catch (\InvalidArgumentException $e) {
+            Response::error($e->getMessage(), 422);
         } catch (\Exception $e) {
             Response::error('Error: ' . $e->getMessage(), 500);
         }

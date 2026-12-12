@@ -416,7 +416,14 @@
     </div>
 </div>
 <div class="d-flex justify-content-between align-items-center mt-3">
-    <small class="text-muted" id="infoPagIng"></small>
+    <div class="d-flex align-items-center gap-2">
+        <small class="text-muted" id="infoPagIng"></small>
+        <select class="form-select form-select-sm" id="perPageIng" style="width:auto">
+            <option value="25" selected>25 por página</option>
+            <option value="50">50 por página</option>
+            <option value="100">100 por página</option>
+        </select>
+    </div>
     <nav><ul class="pagination pagination-sm mb-0" id="pagIng"></ul></nav>
 </div>
 
@@ -525,6 +532,7 @@
                 <div class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x"></i></div>
             </div>
             <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-primary d-none" id="btnEditarIngreso" onclick="mostrarFormularioEditarIngreso()">Editar</button>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
@@ -599,10 +607,12 @@
 function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
 function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
 let ping = 1;
+let perPageIng = 25;
 function cargarIng(page) {
     page = page || 1; ping = page;
+    perPageIng = parseInt($('#perPageIng').val(), 10) || 25;
     $('#tbodyIng').html('<tr><td colspan="8" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>');
-    $.getJSON(BASE_URL + '/ingresos/listar', { page }, function(r) {
+    $.getJSON(BASE_URL + '/ingresos/listar', { page, perPage: perPageIng }, function(r) {
         if (!r.success) return;
         var d = r.data, html = '';
         if (!d.data.length) { html = '<tr><td colspan="9" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x d-block mb-2"></i>No hay ingresos</td></tr>'; }
@@ -620,12 +630,24 @@ function cargarIng(page) {
             });
         }
         $('#tbodyIng').html(html);
-        $('#infoPagIng').text('Mostrando ' + d.data.length + ' de ' + d.total);
+        var inicio = d.total === 0 ? 0 : ((d.page - 1) * d.perPage) + 1;
+        var fin = d.total === 0 ? 0 : Math.min(d.page * d.perPage, d.total);
+        $('#infoPagIng').text('Mostrando ' + inicio + '-' + fin + ' de ' + d.total);
         var ph = '';
-        for (var i = 1; i <= d.totalPages; i++) { ph += '<li class="page-item ' + (i === d.page ? 'active' : '') + '"><a class="page-link" href="#" onclick="cargarIng(' + i + ');return false;">' + i + '</a></li>'; }
+        if (d.totalPages > 1) {
+            ph += '<li class="page-item ' + (d.page <= 1 ? 'disabled' : '') + '"><a class="page-link" href="#" onclick="if(ping>1){cargarIng(ping-1);}return false;">Anterior</a></li>';
+            var inicioPag = Math.max(1, d.page - 2);
+            var finPag = Math.min(d.totalPages, d.page + 2);
+            for (var i = inicioPag; i <= finPag; i++) {
+                ph += '<li class="page-item ' + (i === d.page ? 'active' : '') + '"><a class="page-link" href="#" onclick="cargarIng(' + i + ');return false;">' + i + '</a></li>';
+            }
+            ph += '<li class="page-item ' + (d.page >= d.totalPages ? 'disabled' : '') + '"><a class="page-link" href="#" onclick="if(ping<' + d.totalPages + '){cargarIng(ping+1);}return false;">Siguiente</a></li>';
+        }
         $('#pagIng').html(ph);
     });
 }
+
+$(document).on('change', '#perPageIng', function() { cargarIng(1); });
 
 // Búsqueda de productos para ingreso
 var timerBusq;
@@ -1484,7 +1506,57 @@ function exportarPorFecha(formato) {
 // ============================================================
 // DETALLE / ELIMINAR INGRESO
 // ============================================================
+var ingresoDetalleActual = null;
+
+function mostrarFormularioEditarIngreso() {
+    if (!ingresoDetalleActual || ingresoDetalleActual.tipo !== 'MANUAL') return;
+    var x = ingresoDetalleActual;
+    $('#detalleIngBody').html(
+        '<form id="formEditarIngreso" onsubmit="guardarEdicionIngreso(event);return false;">' +
+        '<input type="hidden" name="id_ingreso" value="' + x.id_ingreso + '">' +
+        '<div class="row g-2">' +
+        '<div class="col-md-6"><label class="form-label small fw-semibold">Fecha</label><input type="date" class="form-control form-control-sm" name="fecha" value="' + escHtml(x.fecha) + '" required></div>' +
+        '<div class="col-md-6"><label class="form-label small fw-semibold">Valor de compra</label><input type="number" class="form-control form-control-sm" name="valor_compra" min="0" step="0.01" value="' + (parseFloat(x.valor_compra || 0)) + '"></div>' +
+        '<div class="col-md-6"><label class="form-label small fw-semibold">Cantidad unidades</label><input type="number" class="form-control form-control-sm" name="cantidad_unidad" min="0" value="' + (parseInt(x.cantidad_unidad || 0, 10)) + '" required></div>' +
+        '<div class="col-md-6"><label class="form-label small fw-semibold">Cantidad fracciones</label><input type="number" class="form-control form-control-sm" name="cantidad_fraccion" min="0" value="' + (parseInt(x.cantidad_fraccion || 0, 10)) + '" required></div>' +
+        '<div class="col-12"><label class="form-label small fw-semibold">Observación</label><input type="text" class="form-control form-control-sm" name="observacion" maxlength="500" value="' + escHtml(x.observacion || '') + '"></div>' +
+        '<div class="col-12 d-flex gap-2 mt-3"><button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i>Guardar corrección</button><button type="button" class="btn btn-outline-secondary btn-sm" onclick="verDetalleIngreso(' + x.id_ingreso + ')">Cancelar</button></div>' +
+        '</div></form>'
+    );
+}
+
+function guardarEdicionIngreso(event) {
+    event.preventDefault();
+    var form = $('#formEditarIngreso');
+    var data = {
+        id_ingreso: parseInt(form.find('[name="id_ingreso"]').val(), 10),
+        fecha: form.find('[name="fecha"]').val(),
+        valor_compra: parseFloat(form.find('[name="valor_compra"]').val()) || 0,
+        cantidad_unidad: parseInt(form.find('[name="cantidad_unidad"]').val(), 10) || 0,
+        cantidad_fraccion: parseInt(form.find('[name="cantidad_fraccion"]').val(), 10) || 0,
+        observacion: form.find('[name="observacion"]').val()
+    };
+    $.ajax({
+        url: BASE_URL + '/ingresos/actualizar',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify(data),
+        success: function(r) {
+            if (!r.success) { PNotify.error({text: r.message}); return; }
+            PNotify.success({text: r.message});
+            $('#modalDetalleIng').modal('hide');
+            cargarIng(ping);
+            cargarIngresosMini();
+        },
+        error: function(xhr) {
+            PNotify.error({text: (xhr.responseJSON && xhr.responseJSON.message) || 'Error al editar el ingreso'});
+        }
+    });
+}
+
 function verDetalleIngreso(id) {
+    ingresoDetalleActual = null;
+    $('#btnEditarIngreso').addClass('d-none');
     $('#detalleIngBody').html('<div class="text-center py-4"><i class="fas fa-spinner fa-spin fa-2x"></i></div>');
     $('#modalDetalleIng').modal('show');
     $.getJSON(BASE_URL + '/ingresos/obtener/' + id, function(r) {
@@ -1493,6 +1565,8 @@ function verDetalleIngreso(id) {
             return;
         }
         var x = r.data;
+        ingresoDetalleActual = x;
+        if (x.tipo === 'MANUAL') $('#btnEditarIngreso').removeClass('d-none');
         var html = '<table class="table table-sm mb-0">';
         html += '<tr><th class="text-muted">Producto</th><td><strong>' + escHtml(x.descripcion) + '</strong> <small class="text-muted">(' + escHtml(x.codigo) + ')</small></td></tr>';
         html += '<tr><th class="text-muted">Presentación</th><td>' + escHtml(x.presentacion || '-') + '</td></tr>';

@@ -5,6 +5,7 @@ use SIG\Core\Request;
 use SIG\Core\Response;
 use SIG\Core\View;
 use SIG\Core\Session;
+use SIG\Helpers\TextValidator;
 use SIG\Models\Vendedor;
 use SIG\Middleware\RoleMiddleware;
 
@@ -81,6 +82,13 @@ class VendedorController
         $data = $r->json() ?: $r->all();
 
         try {
+            foreach (['nombre', 'codigo', 'cedula', 'telefono', 'email', 'direccion'] as $campo) {
+                if (array_key_exists($campo, $data)) {
+                    $limite = $campo === 'nombre' ? 150 : 100;
+                    $data[$campo] = TextValidator::normalizeOptional((string)$data[$campo], $limite);
+                }
+            }
+
             $id = $this->model->guardar($data);
             $vendedor = $this->model->obtener($id);
 

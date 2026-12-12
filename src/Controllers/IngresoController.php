@@ -5,6 +5,7 @@ use SIG\Core\Request;
 use SIG\Core\Response;
 use SIG\Core\View;
 use SIG\Core\Session;
+use SIG\Helpers\TextValidator;
 use SIG\Models\Ingreso;
 
 class IngresoController
@@ -36,15 +37,29 @@ class IngresoController
 
     public function listar(Request $r): void
     {
-        Response::success($this->model->listar((int)$r->get('page', 1)));
+        Response::success($this->model->listar(
+            (int)$r->get('page', 1),
+            (int)$r->get('perPage', 25)
+        ));
     }
 
     public function store(Request $r): void
     {
         $data = $r->json() ?: $r->all();
 
-        if (empty($data['id_producto'])) {
-            Response::error('Debe seleccionar un producto', 422);
+        try {
+            if (empty($data['id_producto'])) {
+                Response::error('Debe seleccionar un producto', 422);
+            }
+
+            foreach (['observacion', 'lote_codigo'] as $campo) {
+                if (array_key_exists($campo, $data)) {
+                    $limite = $campo === 'observacion' ? 500 : 100;
+                    $data[$campo] = TextValidator::normalizeOptional((string)$data[$campo], $limite);
+                }
+            }
+        } catch (\InvalidArgumentException $e) {
+            Response::error($e->getMessage(), 422);
         }
 
         $cantU = (int)($data['cantidad_unidad'] ?? 0);
@@ -252,7 +267,11 @@ class IngresoController
     public function crearFactura(Request $r): void
     {
         $data   = $r->json() ?: $r->all();
-        $nombre = trim((string)($data['nombre_factura'] ?? ''));
+        try {
+            $nombre = TextValidator::normalize((string)($data['nombre_factura'] ?? ''), 100);
+        } catch (\InvalidArgumentException $e) {
+            Response::error($e->getMessage(), 422);
+        }
 
         if ($nombre === '') {
             Response::error('Debe indicar el nombre o número de la factura', 422);
@@ -276,7 +295,11 @@ class IngresoController
     {
         $data = $r->json() ?: $r->all();
         $id   = (int)($data['id_ingreso_factura'] ?? 0);
-        $nombre = trim((string)($data['nombre_factura'] ?? ''));
+        try {
+            $nombre = TextValidator::normalize((string)($data['nombre_factura'] ?? ''), 100);
+        } catch (\InvalidArgumentException $e) {
+            Response::error($e->getMessage(), 422);
+        }
 
         if ($id <= 0) {
             Response::error('Factura no válida', 422);
@@ -517,6 +540,41 @@ class IngresoController
         }
 
         Response::success($ingreso);
+    }
+
+    /**
+     * Editar un ingreso manual y reconciliar el inventario
+     * POST /ingresos/actualizar
+     */
+    public function actualizar(Request $r): void
+    {
+        $data = $r->json() ?: $r->all();
+        $id = (int)($data['id_ingreso'] ?? 0);
+
+        if ($id <= 0) {
+            Response::error('Ingreso no válido', 422);
+        }
+
+        try {
+            foreach (['observacion', 'fecha'] as $campo) {
+                if (array_key_exists($campo, $data)) {
+                    $limite = $campo === 'observacion' ? 500 : 10;
+                    $data[$campo] = TextValidator::normalizeOptional((string)$data[$campo], $limite);
+                }
+            }
+
+            $resultado = $this->model->editar(
+                $id,
+                $data,
+                $this->session->getUserId()
+            );
+
+            Response::success($resultado, 'Ingreso actualizado y inventario reconciliado');
+        } catch (\InvalidArgumentException $e) {
+            Response::error($e->getMessage(), 422);
+        } catch (\Exception $e) {
+            Response::error($e->getMessage(), 422);
+        }
     }
 
     /**

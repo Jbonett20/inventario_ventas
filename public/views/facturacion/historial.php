@@ -58,6 +58,14 @@
                 <button class="btn btn-primary btn-sm w-100" onclick="cargarFacturas()"><i class="fas fa-search me-1"></i>Filtrar</button>
                 <button class="btn btn-outline-secondary btn-sm" onclick="limpiarFiltros()"><i class="fas fa-undo"></i></button>
             </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Registros por página</label>
+                <select class="form-select form-select-sm" id="perPageFact">
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </div>
         </div>
         <div class="row g-2 mt-2">
             <div class="col-md-3">
@@ -135,6 +143,9 @@
                 <div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x"></i></div>
             </div>
             <div class="modal-footer bg-light">
+                <button type="button" class="btn btn-outline-dark" id="btnImprimirFactura" onclick="imprimirFacturaActual()">
+                    <i class="fas fa-print me-1"></i>Imprimir
+                </button>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
@@ -164,6 +175,7 @@
 
 <script>
 let pf = 1;
+let perPageFact = 25;
 
 // Funciones helper
 function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
@@ -172,7 +184,7 @@ function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
 function getFiltros() {
     return {
         page: pf,
-        perPage: 25,
+        perPage: $('#perPageFact').val() || 25,
         search: $('#filtroSearch').val(),
         tipo: $('#filtroTipo').val(),
         tipo_pago: $('#filtroPago').val(),
@@ -184,8 +196,9 @@ function getFiltros() {
     };
 }
 
-function cargarFacturas() {
-    pf = 1;
+function cargarFacturas(resetPage) {
+    if (resetPage !== false) pf = 1;
+    perPageFact = parseInt($('#perPageFact').val(), 10) || 25;
     var f = getFiltros();
     $('#tbodyFacturas').html('<tr><td colspan="12" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>');
 
@@ -257,9 +270,19 @@ function cargarFacturas() {
         $('#resGanancia').text('$' + formatoNumero(ganancia));
         $('#resAnuladas').text(anuladas);
 
-        $('#infoPagFact').text('Mostrando ' + d.data.length + ' de ' + d.total);
+        var inicio = d.total === 0 ? 0 : ((d.page - 1) * d.perPage) + 1;
+        var fin = d.total === 0 ? 0 : Math.min(d.page * d.perPage, d.total);
+        $('#infoPagFact').text('Mostrando ' + inicio + '-' + fin + ' de ' + d.total);
         var ph = '';
-        for (var i = 1; i <= d.totalPages; i++) { ph += '<li class="page-item ' + (i === d.page ? 'active' : '') + '"><a class="page-link" href="#" onclick="pf=' + i + ';cargarFacturas();return false;">' + i + '</a></li>'; }
+        if (d.totalPages > 1) {
+            ph += '<li class="page-item ' + (d.page <= 1 ? 'disabled' : '') + '"><a class="page-link" href="#" onclick="if(pf>1){pf--;cargarFacturas(false);}return false;">Anterior</a></li>';
+            var inicioPag = Math.max(1, d.page - 2);
+            var finPag = Math.min(d.totalPages, d.page + 2);
+            for (var i = inicioPag; i <= finPag; i++) {
+                ph += '<li class="page-item ' + (i === d.page ? 'active' : '') + '"><a class="page-link" href="#" onclick="pf=' + i + ';cargarFacturas(false);return false;">' + i + '</a></li>';
+            }
+            ph += '<li class="page-item ' + (d.page >= d.totalPages ? 'disabled' : '') + '"><a class="page-link" href="#" onclick="if(pf<' + d.totalPages + '){pf++;cargarFacturas(false);}return false;">Siguiente</a></li>';
+        }
         $('#pagFact').html(ph);
     });
 }
@@ -272,7 +295,18 @@ function limpiarFiltros() {
     cargarFacturas();
 }
 
+var facturaDetalleActual = 0;
+
+function imprimirFacturaActual() {
+    if (facturaDetalleActual <= 0) {
+        PNotify.error({text: 'Seleccione una factura válida antes de imprimir'});
+        return;
+    }
+    window.open('<?= $basePath ?>/facturacion/pdf/' + facturaDetalleActual, '_blank', 'noopener');
+}
+
 function verDetalle(id) {
+    facturaDetalleActual = parseInt(id, 10) || 0;
     $('#modalDetalle').modal('show');
     $('#detalleBody').html('<div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x"></i></div>');
 
@@ -593,6 +627,7 @@ function procesarDevolucion() {
 var stF;
 $('#filtroSearch, #filtroCodigo').on('keyup', function() { clearTimeout(stF); stF = setTimeout(cargarFacturas, 400); });
 $('#filtroTipo, #filtroPago, #filtroEstado').on('change', cargarFacturas);
+$('#perPageFact').on('change', cargarFacturas);
 
 $(function() { cargarFacturas(); });
 </script>

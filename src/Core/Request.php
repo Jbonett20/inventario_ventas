@@ -1,6 +1,8 @@
 <?php
 namespace SIG\Core;
 
+use SIG\Helpers\TextValidator;
+
 /**
  * Clase Request - Manejo de la solicitud HTTP
  * 
@@ -221,7 +223,7 @@ class Request
     public static function sanitize(mixed $value): mixed
     {
         if (is_string($value)) {
-            return htmlspecialchars(trim($value), ENT_QUOTES, 'UTF-8');
+            return TextValidator::normalize($value);
         }
         if (is_array($value)) {
             return array_map([self::class, 'sanitize'], $value);

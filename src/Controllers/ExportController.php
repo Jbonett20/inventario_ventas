@@ -56,15 +56,34 @@ class ExportController
     public function pdf(Request $r): void
     {
         $tabla  = $r->get('tabla', '');
-        $sql    = $r->get('sql', '');
+        $sql    = trim((string)$r->get('sql', ''));
         $nombre = $r->get('nombre', 'export');
         $titulo = $r->get('titulo', 'Reporte');
 
         if (empty($sql)) {
-            Response::error('Consulta no válida');
+            Response::error('Consulta no válida', 422);
         }
 
-        $data = $this->db->select($sql);
+        $decoded = base64_decode($sql, true);
+        if ($decoded !== false && mb_check_encoding($decoded, 'UTF-8')) {
+            $sql = trim($decoded);
+        }
+
+        if (!preg_match('/^\\s*SELECT\\b/i', $sql)
+            || str_contains(strtolower($sql), ';')) {
+            Response::error('Solo se permiten consultas SELECT únicas', 422);
+        }
+
+        if (!mb_check_encoding($sql, 'UTF-8')
+            || preg_match('/\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|CALL|EXEC|INTO\s+OUTFILE)\b/i', $sql)) {
+            Response::error('Consulta de exportación no segura', 422);
+        }
+
+        try {
+            $data = $this->db->select($sql);
+        } catch (\Throwable $e) {
+            Response::error('No fue posible generar el PDF: ' . $e->getMessage(), 422);
+        }
 
         // Generar HTML de la tabla
         $html = '<h2 style="text-align:center;color:#333;font-family:sans-serif">' . htmlspecialchars($titulo) . '</h2>';
@@ -94,16 +113,21 @@ class ExportController
         $html .= '</table>';
 
         // Generar PDF con mpdf
-        $mpdf = new \Mpdf\Mpdf([
-            'margin_left'   => 10,
-            'margin_right'  => 10,
-            'margin_top'    => 15,
-            'margin_bottom' => 15,
-            'format'        => 'A4-L', // Landscape
-        ]);
-        $mpdf->SetTitle($titulo);
-        $mpdf->WriteHTML($html);
-        $mpdf->Output($nombre . '_' . date('Y-m-d') . '.pdf', 'D');
+        try {
+            $mpdf = new \Mpdf\Mpdf([
+                'mode'          => 'utf-8',
+                'margin_left'   => 10,
+                'margin_right'  => 10,
+                'margin_top'    => 15,
+                'margin_bottom' => 15,
+                'format'        => 'A4-L', // Landscape
+            ]);
+            $mpdf->SetTitle($titulo);
+            $mpdf->WriteHTML($html);
+            $mpdf->Output($nombre . '_' . date('Y-m-d') . '.pdf', 'D');
+        } catch (\Throwable $e) {
+            Response::error('Error al generar el PDF: ' . $e->getMessage(), 500);
+        }
         exit;
     }
 
