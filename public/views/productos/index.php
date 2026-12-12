@@ -112,7 +112,14 @@
 
 <!-- Paginación -->
 <div class="d-flex justify-content-between align-items-center mt-3">
-    <small class="text-muted" id="infoPaginacion"></small>
+    <div class="d-flex align-items-center gap-2">
+        <small class="text-muted" id="infoPaginacion"></small>
+        <select class="form-select form-select-sm" id="perPageProductos" style="width:auto">
+            <option value="25" selected>25 por página</option>
+            <option value="50">50 por página</option>
+            <option value="100">100 por página</option>
+        </select>
+    </div>
     <nav>
         <ul class="pagination pagination-sm mb-0" id="paginacion"></ul>
     </nav>
@@ -898,7 +905,9 @@ function cargarProductos(page, search) {
     page = page || 1;
     search = search || $('#searchProducto').val();
     var estado = $('#filtroEstado').val() || 'ACTIVOS';
+    var perPage = parseInt($('#perPageProductos').val(), 10) || 25;
     var url = BASE_URL + '/productos/listar?page=' + encodeURIComponent(page)
+        + '&perPage=' + encodeURIComponent(perPage)
         + '&search=' + encodeURIComponent(search)
         + '&estado=' + encodeURIComponent(estado)
         + '&_=' + Date.now(); // evita respuestas cacheadas
@@ -950,17 +959,29 @@ function cargarProductos(page, search) {
         }
 
         $('#tbodyProductos').html(html);
-        $('#infoPaginacion').text('Mostrando ' + d.data.length + ' de ' + d.total + ' productos');
+
+        var perPage = d.perPage || parseInt($('#perPageProductos').val(), 10) || 25;
+        var inicio = d.total === 0 ? 0 : ((d.page - 1) * perPage) + 1;
+        var fin = d.total === 0 ? 0 : Math.min(d.page * perPage, d.total);
+        $('#infoPaginacion').text('Mostrando ' + inicio + '-' + fin + ' de ' + d.total + ' productos');
 
         // Paginación
         var pagHtml = '';
-        for (var i = 1; i <= d.totalPages; i++) {
-            pagHtml += '<li class="page-item ' + (i === d.page ? 'active' : '') + '">' +
-                '<a class="page-link" href="#" onclick="cargarProductos(' + i + '); return false;">' + i + '</a></li>';
+        if (d.totalPages > 1) {
+            pagHtml += '<li class="page-item ' + (d.page <= 1 ? 'disabled' : '') + '"><a class="page-link" href="#" onclick="if(' + d.page + '>1){cargarProductos(' + d.page + '-1);}return false;">Anterior</a></li>';
+            var inicioPag = Math.max(1, d.page - 2);
+            var finPag = Math.min(d.totalPages, d.page + 2);
+            for (var i = inicioPag; i <= finPag; i++) {
+                pagHtml += '<li class="page-item ' + (i === d.page ? 'active' : '') + '">' +
+                    '<a class="page-link" href="#" onclick="cargarProductos(' + i + '); return false;">' + i + '</a></li>';
+            }
+            pagHtml += '<li class="page-item ' + (d.page >= d.totalPages ? 'disabled' : '') + '"><a class="page-link" href="#" onclick="if(' + d.page + '<' + d.totalPages + '){cargarProductos(' + d.page + '+1);}return false;">Siguiente</a></li>';
         }
         $('#paginacion').html(pagHtml);
     });
 }
+
+$(document).on('change', '#perPageProductos', function() { cargarProductos(1); });
 
 function escHtml(str) {
     if (!str) return '';
