@@ -688,12 +688,21 @@ function etiquetaPrecio(p) {
     }
     var porCaja = parseInt(p.unidad_cerrada, 10) || 1;
     var intermedios = parseInt(p.unidades_intermedias, 10) || 0;
+    var tieneIntermedio = intermedios > 0 && parseFloat(p.valor_intermedio) > 0;
+    var permiteSueltas = parseInt(p.fraccion, 10) > 0;
+
+    // Sin caja (venta por unidad): el precio es por unidad, no por caja.
+    if (porCaja <= 1) {
+        return '$' + formatoNumero(p.valor_venta) + ' <small class="text-muted">und</small>';
+    }
+
     var texto = '$' + formatoNumero(p.valor_venta) + ' <small class="text-muted">caja</small>';
-    if (porCaja > 1 && intermedios > 0 && parseFloat(p.valor_intermedio) > 0) {
+    if (tieneIntermedio) {
         texto += ' · $' + formatoNumero(p.valor_intermedio) + ' <small class="text-muted">' + escHtml2(p.nombre_intermedio || 'nivel') + '</small>';
     }
-    if (porCaja > 1 && parseInt(p.fraccion, 10) > 0) {
-        texto += ' · $' + formatoNumero(p.valor_unidad) + ' <small class="text-muted">und</small>';
+    if (permiteSueltas) {
+        var precioUnidad = parseFloat(p.valor_unidad) > 0 ? p.valor_unidad : p.valor_venta;
+        texto += ' · $' + formatoNumero(precioUnidad) + ' <small class="text-muted">' + escHtml2(etiquetaUnidadMinima(p)) + '</small>';
     }
     return texto;
 }
@@ -968,9 +977,9 @@ function agregarAlCarrito(id, nombre, codigo, precio, iva, fraccion, valorUnd, s
             : (parseInt(unidadCerrada, 10) || cantidadPorUnidad);
         // La línea nace como una caja cerrada; los campos de sobre y unidad
         // se editan directamente en el carrito según lo que permita el producto.
-        var inicio = porCajaReal > 1
-            ? { und: 1, inter: 0, frac: 0 }
-            : { und: 0, inter: 0, frac: 1 };
+        // Venta por unidad: la unidad va en cantidad_unidad (unidad mínima), no
+        // en cantidad_fraccion, que solo aplica a sueltas de una caja.
+        var inicio = { und: 1, inter: 0, frac: 0 };
 
         if (unidadesInternasLinea(inicio) > stockDisponible) {
             PNotify.error({ text: 'Stock insuficiente. Disponible: ' + stockDisponible + ' unidades mínimas' });
@@ -1009,11 +1018,24 @@ function agregarAlCarrito(id, nombre, codigo, precio, iva, fraccion, valorUnd, s
     actualizarCarrito();
 }
 
+// Un producto se vende por unidad cuando no tiene caja (unidad_cerrada = 1)
+// y no maneja nivel intermedio: cada unidad es una unidad mínima.
+function esVentaPorUnidad(p) {
+    return p.tipo_venta !== 'FRACCION_DECIMAL'
+        && unidadesPorCajaCompleta(p) <= 1
+        && !tieneNivelIntermedio(p);
+}
+
 // Unidades mínimas que representa una línea del carrito.
 function unidadesInternasLinea(p) {
     if (p.tipo_venta === 'FRACCION_DECIMAL') return parseFloat(p.cantidad_decimal) || 0;
     var porCaja = parseFloat(p.cantidad_por_unidad) || 1;
     var porIntermedio = parseFloat(p.unidades_por_intermedio) || 1;
+    // Venta por unidad (sin caja): la cantidad va en cantidad_unidad, que es la
+    // unidad mínima. cantidad_fraccion es solo para sueltas de una caja.
+    if (esVentaPorUnidad(p)) {
+        return (parseFloat(p.cantidad_unidad) || 0) + (parseFloat(p.cantidad_fraccion) || 0);
+    }
     return ((parseFloat(p.cantidad_unidad) || 0) * porCaja)
         + ((parseFloat(p.cantidad_intermedia) || 0) * porIntermedio)
         + (parseFloat(p.cantidad_fraccion) || 0);
@@ -1026,6 +1048,9 @@ function subtotalLinea(p) {
     }
     var precioInterno = parseFloat(p.valor_unidad) > 0 ? parseFloat(p.valor_unidad) : parseFloat(p.precio_unitario);
     var precioIntermedio = parseFloat(p.valor_intermedio) || 0;
+    if (esVentaPorUnidad(p)) {
+        return ((parseFloat(p.cantidad_unidad) || 0) + (parseFloat(p.cantidad_fraccion) || 0)) * (parseFloat(p.precio_unitario) || 0);
+    }
     return ((parseFloat(p.cantidad_unidad) || 0) * (parseFloat(p.precio_unitario) || 0))
         + ((parseFloat(p.cantidad_intermedia) || 0) * precioIntermedio)
         + ((parseFloat(p.cantidad_fraccion) || 0) * precioInterno);
@@ -1088,14 +1113,15 @@ function actualizarCarrito() {
                     precioLabel += '<br><small class="text-muted">' + etiquetaInter + ': $' + formatoNumero(p.valor_intermedio) + '</small>';
                 }
                 if (editaSueltas) {
-                    precioLabel += '<br><small class="text-muted">' + etiquetaUnd + ': $' + formatoNumero(parseFloat(p.valor_unidad) || p.precio_unitario) + '</small>';
+                    var precioSueltas = parseFloat(p.valor_unidad) > 0 ? p.valor_unidad : p.precio_unitario;
+                    precioLabel += '<br><small class="text-muted">' + etiquetaUnd + ': $' + formatoNumero(precioSueltas) + '</small>';
                 }
 
                 // Columna principal: cajas si el producto tiene caja, si no unidades
                 if (editaCajas) {
                     inputCajas = '<input type="number" ' + campo + ' value="' + (parseInt(p.cantidad_unidad, 10) || 0) + '" min="0" onchange="cambiarCantidad(' + p.idCarrito + ', this.value, \'und\')" title="Cajas">';
                 } else {
-                    inputCajas = '<input type="number" ' + campo + ' value="' + (parseInt(p.cantidad_fraccion, 10) || 0) + '" min="0" onchange="cambiarCantidad(' + p.idCarrito + ', this.value, \'frac\')" title="Unidades">';
+                    inputCajas = '<input type="number" ' + campo + ' value="' + (parseInt(p.cantidad_unidad, 10) || 0) + '" min="0" onchange="cambiarCantidad(' + p.idCarrito + ', this.value, \'und\')" title="Unidades">';
                 }
 
                 // Nivel intermedio: solo editable en Caja + Intermedio + Unidad
@@ -1231,12 +1257,11 @@ function cambiarCantidad(id, val, tipo) {
     if (val < 0) val = 0;
 
     var maxStock = parseInt(item.stock_maximo, 10) || 0;
-    var porCaja = unidadesPorCajaCompleta(item);
     var anterior;
 
     // Cajas, nivel intermedio y unidades mínimas se editan libremente.
     // La columna "Cantidad" de los productos sin caja también es de unidades mínimas.
-    if (tipo === 'und' && porCaja > 1) {
+    if (tipo === 'und') {
         anterior = parseInt(item.cantidad_unidad, 10) || 0;
         item.cantidad_unidad = val;
     } else if (tipo === 'inter') {
@@ -1249,7 +1274,7 @@ function cambiarCantidad(id, val, tipo) {
 
     if (maxStock > 0 && unidadesInternasLinea(item) > maxStock) {
         PNotify.error({ text: 'Stock insuficiente. Disponible: ' + maxStock + ' unidades mínimas' });
-        if (tipo === 'und' && porCaja > 1) {
+        if (tipo === 'und') {
             item.cantidad_unidad = anterior;
         } else if (tipo === 'inter') {
             item.cantidad_intermedia = anterior;
@@ -1355,20 +1380,17 @@ function sumarUnaCaja(id) {
 
     if (item.tipo_venta === 'FRACCION_DECIMAL') {
         item.cantidad_decimal = (parseFloat(item.cantidad_decimal) || 0) + 0.5;
-    } else if (unidadesPorCajaCompleta(item) > 1) {
-        item.cantidad_unidad = (parseInt(item.cantidad_unidad, 10) || 0) + 1;
     } else {
-        item.cantidad_fraccion = (parseInt(item.cantidad_fraccion, 10) || 0) + 1;
+        // Una caja suma una caja; un producto por unidad suma una unidad.
+        item.cantidad_unidad = (parseInt(item.cantidad_unidad, 10) || 0) + 1;
     }
 
     var maxStock = parseInt(item.stock_maximo, 10) || 0;
     if (unidadesInternasLinea(item) > maxStock) {
         if (item.tipo_venta === 'FRACCION_DECIMAL') {
             item.cantidad_decimal = Math.max(0, (parseFloat(item.cantidad_decimal) || 0) - 0.5);
-        } else if (unidadesPorCajaCompleta(item) > 1) {
-            item.cantidad_unidad = Math.max(0, (parseInt(item.cantidad_unidad, 10) || 0) - 1);
         } else {
-            item.cantidad_fraccion = Math.max(0, (parseInt(item.cantidad_fraccion, 10) || 0) - 1);
+            item.cantidad_unidad = Math.max(0, (parseInt(item.cantidad_unidad, 10) || 0) - 1);
         }
         PNotify.error({ text: 'Stock insuficiente. Disponible: ' + maxStock + ' unidades mínimas' });
     }
@@ -1385,10 +1407,9 @@ function sumarUnaSuelta(id) {
         item.cantidad_decimal = (parseFloat(item.cantidad_decimal) || 0) + 0.25;
     } else if (tieneNivelIntermedio(item)) {
         item.cantidad_intermedia = (parseInt(item.cantidad_intermedia, 10) || 0) + 1;
-    } else if (parseInt(item.fraccion, 10) > 0) {
-        item.cantidad_fraccion = (parseInt(item.cantidad_fraccion, 10) || 0) + 1;
     } else {
-        return;
+        // Caja que se puede abrir: suma una unidad suelta de la caja.
+        item.cantidad_fraccion = (parseInt(item.cantidad_fraccion, 10) || 0) + 1;
     }
 
     var maxStock = parseInt(item.stock_maximo, 10) || 0;
@@ -1421,14 +1442,13 @@ function restarUnaUnidad(id) {
         item.cantidad_fraccion--;
     } else if ((item.cantidad_intermedia || 0) > 0) {
         item.cantidad_intermedia--;
+    } else if (porCaja <= 1) {
+        // Venta por unidad: se quita una unidad
+        item.cantidad_unidad = Math.max(0, (parseInt(item.cantidad_unidad, 10) || 0) - 1);
     } else if ((item.cantidad_unidad || 0) > 0) {
-        // Luego se quitan cajas; si la caja está cerrada, se abre para sacar una unidad
-        if (!permiteSueltas && porCaja > 1) {
-            item.cantidad_unidad--;
-            item.cantidad_fraccion = porCaja - 1;
-        } else {
-            item.cantidad_unidad--;
-        }
+        // Caja cerrada: no se abren cajas para sacar sueltas (el producto no las
+        // vende). Se quita la caja completa.
+        item.cantidad_unidad--;
     }
 
     actualizarCarrito();

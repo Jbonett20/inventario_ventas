@@ -276,6 +276,15 @@
 
                         <!-- Unidad cerrada (solo formas con caja) -->
                         <input type="hidden" name="fraccion" id="p_fraccion" value="0">
+                        <div class="col-12" id="div_aviso_unidad" style="display:none;">
+                            <div class="alert alert-warning py-2 px-3 mb-0 small">
+                                <i class="fas fa-circle-info me-1"></i>
+                                Este producto tenía configurado un empaque de caja
+                                (<span id="aviso_unidad_detalle"></span>) que no corresponde a
+                                <strong>Unidad (entera)</strong>. Al guardar se ajustará a
+                                <strong>1 unidad</strong> y se quitarán los niveles de caja.
+                            </div>
+                        </div>
                         <div class="col-md-3" id="div_unidad_cerrada" style="display:none;">
                             <label class="form-label fw-semibold">Unidades por caja <i class="fas fa-question-circle text-muted" title="¿Cuántas unidades internas trae una caja cerrada? Ej: 24 si una caja trae 24 latas."></i></label>
                             <input type="number" class="form-control" name="unidad_cerrada" id="p_unidad_cerrada" value="1" min="1" onchange="actualizarAyudaEquivalencia()">
@@ -420,7 +429,7 @@
                 <table class="table table-sm table-bordered align-middle mb-3">
                     <thead class="table-light"><tr><th style="width:42mm">Forma de Venta</th><th>Cuándo usarla</th><th style="width:42mm">En el POS se escribe</th></tr></thead>
                     <tbody>
-                        <tr><td><strong>Unidad (entera)</strong></td><td>Se vende de a una unidad (una lata, un jabón, un cepillo).</td><td>Unidades en la columna <em>Und</em>.</td></tr>
+                        <tr><td><strong>Unidad (entera)</strong></td><td>Se vende de a una unidad (una lata, un jabón, un cepillo). No tiene caja ni niveles: cada unidad es una unidad.</td><td>Unidades en la columna <em>Und</em>.</td></tr>
                         <tr><td><strong>Caja completa</strong></td><td>Solo se vende la caja cerrada; no se abren cajas.</td><td>Cajas en la columna <em>Cant. caja</em>. La columna <em>Und</em> queda bloqueada.</td></tr>
                         <tr><td><strong>Caja + Unidad</strong></td><td>Se vende la caja completa o sus unidades sueltas (caja de 24 latas y también latas sueltas).</td><td>Cajas en <em>Cant. caja</em> y unidades sueltas en <em>Und</em>.</td></tr>
                         <tr><td><strong>Caja + Intermedio + Unidad</strong></td><td>Empaque de tres niveles: caja → sobre → pastilla. Cada nivel tiene su precio.</td><td>Cajas, sobres y pastillas en tres columnas separadas.</td></tr>
@@ -438,7 +447,7 @@
                         <tr><td>Presentación</td><td>Texto libre. En fracción decimal se genera sola (ej: X1 LITRO).</td><td>X30ML</td></tr>
                         <tr><td>Marca, Proveedor, Categoría, IVA, Sección</td><td>Datos de clasificación. Se usan para filtrar y para calcular el IVA en la venta.</td><td>—</td></tr>
                         <tr><td>Imagen del Producto / URL de imagen</td><td>Foto del producto (PNG, JPG o WEBP, máx 2MB) o una dirección web.</td><td>—</td></tr>
-                        <tr><td>Unidades por caja</td><td>Cuántas unidades mínimas trae una caja cerrada. Solo en formas con caja; mínimo 2.</td><td>Caja de 12 sobres → 12</td></tr>
+                        <tr><td>Unidades por caja</td><td>Cuántas unidades mínimas trae una caja cerrada. Solo en formas con caja; mínimo 2. En <em>Unidad (entera)</em> no existe: siempre es 1.</td><td>Caja de 12 sobres → 12</td></tr>
                         <tr><td>Nombre del nivel intermedio</td><td>Nombre de la presentación intermedia (solo Caja + Intermedio + Unidad).</td><td>Sobre</td></tr>
                         <tr><td>Niveles intermedios por caja</td><td>Cuántos niveles intermedios trae la caja.</td><td>50 sobres</td></tr>
                         <tr><td>Unidades mínimas por nivel</td><td>Cuántas unidades mínimas trae cada nivel intermedio.</td><td>10 pastillas por sobre</td></tr>
@@ -457,6 +466,7 @@
                 <ul class="mb-3">
                     <li><strong>Fracción decimal:</strong> exige <em>Unidad de medida</em> y <em>Cantidad x Unidad</em> mayor que cero.</li>
                     <li><strong>Caja completa:</strong> exige al menos 2 unidades mínimas por caja. Si no hay caja, use <em>Unidad (entera)</em>.</li>
+                    <li><strong>Unidad (entera):</strong> no lleva caja ni niveles. Si el producto tenía empaque guardado, al guardar se ajusta a 1 unidad y se limpia el empaque.</li>
                     <li><strong>Unidades sueltas:</strong> si la caja se abre, el sistema exige el precio de la unidad suelta (o el del nivel intermedio).</li>
                     <li><strong>Nivel intermedio:</strong> exige nombre, cantidad de niveles, unidades por nivel y precio del nivel.</li>
                     <li><strong>Unidades por caja:</strong> con nivel intermedio se calcula sola (niveles × unidades por nivel) y el campo queda bloqueado.</li>
@@ -712,6 +722,17 @@ function toggleTipoVenta() {
     // `fraccion` ya no se pregunta: se deduce de la forma de venta
     $('#p_fraccion').val(permiteSueltas && tipo !== 'FRACCION_DECIMAL' ? 1 : 0);
 
+    // Unidad (entera) es solo unidad: no lleva caja ni niveles intermedios.
+    // El aviso se calcula antes de limpiar para mostrar el empaque heredado.
+    actualizarAvisoUnidad(tipo);
+    if (tipo === 'UNIDAD') {
+        $('#p_unidad_cerrada').val(1);
+        $('#p_unidades_intermedias').val(0);
+        $('#p_unidades_por_intermedio').val(1);
+        $('#p_nombre_intermedio').val('');
+        $('#p_valor_intermedio').val('');
+    }
+
     // Etiquetas según la forma de venta
     var ayuda = {
         'UNIDAD': 'Se vende por unidades sueltas',
@@ -762,6 +783,21 @@ function toggleTipoVenta() {
 function nivelIntermedioActivo() {
     return $('#p_tipo_venta').val() === 'CAJA_INTERMEDIO'
         && (parseInt($('#p_unidades_intermedias').val(), 10) || 0) > 0;
+}
+
+// Aviso: el producto guardado tiene empaque de caja pero ahora se vende como
+// Unidad (entera). Al guardar se limpia el empaque (unidad_cerrada = 1).
+function actualizarAvisoUnidad(tipo) {
+    var porCaja = parseInt($('#p_unidad_cerrada').val(), 10) || 1;
+    var intermedios = parseInt($('#p_unidades_intermedias').val(), 10) || 0;
+    var tieneEmpaque = porCaja > 1 || intermedios > 0;
+    if (tipo === 'UNIDAD' && tieneEmpaque) {
+        var detalle = porCaja > 1 ? 'caja de ' + porCaja + ' unidades' : intermedios + ' nivel(es) intermedio(s)';
+        $('#aviso_unidad_detalle').text(detalle);
+        $('#div_aviso_unidad').show();
+    } else {
+        $('#div_aviso_unidad').hide();
+    }
 }
 
 // Valida que la forma de venta tenga los datos mínimos
@@ -1105,6 +1141,9 @@ function editarProducto(id) {
             $('#p_presentacion').data('auto', '0');
         }
         toggleTipoVenta();
+        // Si el producto quedó guardado con empaque de caja pero se vende como
+        // unidad (datos viejos), se avisa que al guardar se ajustará a 1.
+        actualizarAvisoUnidad(formaVenta);
         calcularRentabilidad();
 
         // Mostrar imagen actual
@@ -1135,6 +1174,7 @@ $('#modalProducto').on('show.bs.modal', function(e) {
         $('#p_valor_intermedio').val('');
         $('#p_fraccion').val(0);
         toggleTipoVenta();
+        $('#div_aviso_unidad').hide();
         $('#p_stock_minimo').val(1);
         $('#p_umbral_caducidad').val('');
         // Al crear el producto nace activo y el campo no se muestra

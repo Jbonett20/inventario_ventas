@@ -307,15 +307,25 @@ class Producto
 
         // Las formas de venta se traducen a las 3 configuraciones internas:
         // CAJA_UNIDAD / CAJA_INTERMEDIO se guardan como UNIDAD con caja y fracción.
+        $tipoFormulario = $tipoVenta;
         if ($tipoVenta === 'CAJA_UNIDAD' || $tipoVenta === 'CAJA_INTERMEDIO') {
             $data['fraccion'] = 1;
             $tipoVenta = 'UNIDAD';
         } elseif ($tipoVenta === 'CAJA') {
             $data['fraccion'] = 0;
-        } elseif ($tipoVenta === 'UNIDAD' && !array_key_exists('fraccion', $data)) {
-            $data['fraccion'] = (int)($antes['fraccion'] ?? 0);
         }
         $data['tipo_venta'] = $tipoVenta;
+
+        // "Unidad (entera)" es solo unidad: no tiene caja ni niveles. Se limpia
+        // el empaque heredado para que el POS no la trate como caja cerrada.
+        if ($tipoFormulario === 'UNIDAD') {
+            $data['fraccion'] = 0;
+            $data['unidad_cerrada'] = 1;
+            $data['unidades_intermedias'] = 0;
+            $data['unidades_por_intermedio'] = 1;
+            $data['nombre_intermedio'] = null;
+            $data['valor_intermedio'] = 0;
+        }
 
         if ($tipoVenta === 'FRACCION_DECIMAL') {
             $unidadMedida = trim((string)($data['unidad_medida'] ?? $antes['unidad_medida'] ?? ''));
@@ -715,11 +725,12 @@ class Producto
      *
      * El costo se guarda por unidad interna y el precio de venta es por caja,
      * así que el costo de la venta se multiplica por las unidades de la caja.
+     * Con una sola unidad por "caja" (venta por unidad) el costo es el mismo.
      */
     private function calcularRentabilidad(float $compra, float $venta, int $unidadesPorCaja = 1): float
     {
         if ($compra <= 0 || $venta <= 0) return 0;
-        $costoVenta = $compra * max(1, $unidadesPorCaja);
+        $costoVenta = $unidadesPorCaja > 1 ? $compra * $unidadesPorCaja : $compra;
         return round((($venta - $costoVenta) / $venta) * 100, 2);
     }
 }
