@@ -43,10 +43,12 @@ class ProductoController
      */
     public function listar(Request $request): void
     {
-        $page   = (int)($request->get('page', 1));
-        $search = $request->get('search', '');
-        $estado = (string)$request->get('estado', 'ACTIVOS');
-        $result = $this->productoModel->listar($page, 25, $search, $estado);
+        $page    = (int)($request->get('page', 1));
+        $perPage = (int)($request->get('perPage', 25));
+        $perPage = max(10, min(100, $perPage));
+        $search  = $request->get('search', '');
+        $estado  = (string)$request->get('estado', 'ACTIVOS');
+        $result  = $this->productoModel->listar($page, $perPage, $search, $estado);
 
         Response::success($result);
     }
