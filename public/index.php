@@ -76,7 +76,11 @@ $session = Session::getInstance();
 $session->start();
 
 // Crear request
-$request = new Request();
+try {
+    $request = new Request();
+} catch (\InvalidArgumentException $e) {
+    Response::error($e->getMessage(), 422);
+}
 
 // Crear router
 $router = new Router();
@@ -193,6 +197,7 @@ $router->get('/ingresos/historial-precios','IngresoController@historialPrecios',
 $router->post('/ingresos/rapido',     'IngresoController@rapido', ['SIG\Middleware\AuthMiddleware']);
 $router->get('/ingresos/por-fecha',   'IngresoController@porFecha', ['SIG\Middleware\AuthMiddleware']);
 $router->get('/ingresos/obtener/{id}','IngresoController@obtener', ['SIG\Middleware\AuthMiddleware']);
+$router->post('/ingresos/actualizar', 'IngresoController@actualizar', ['SIG\Middleware\AuthMiddleware']);
 $router->post('/ingresos/eliminar',   'IngresoController@eliminar', ['SIG\Middleware\AuthMiddleware']);
 
 // ---- Ingresos por factura (facturas de compra) ----

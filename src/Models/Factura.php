@@ -618,8 +618,8 @@ class Factura
      */
     public function listar(array $filtros = []): array
     {
-        $page    = (int)($filtros['page'] ?? 1);
-        $perPage = (int)($filtros['perPage'] ?? 25);
+        $page    = max(1, (int)($filtros['page'] ?? 1));
+        $perPage = max(10, min(100, (int)($filtros['perPage'] ?? 25)));
         $offset  = ($page - 1) * $perPage;
 
         $where  = 'WHERE 1=1';

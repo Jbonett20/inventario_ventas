@@ -24,6 +24,8 @@ class Ingreso
      */
     public function listar(int $page = 1, int $perPage = 25): array
     {
+        $page = max(1, $page);
+        $perPage = max(10, min(100, $perPage));
         $offset = ($page - 1) * $perPage;
         $data = $this->db->select(
             "SELECT i.*, p.codigo, p.descripcion, p.presentacion, u.nombre_usuario
@@ -41,6 +43,7 @@ class Ingreso
             'data'       => $data,
             'total'      => (int)($total['total'] ?? 0),
             'page'       => $page,
+            'perPage'    => $perPage,
             'totalPages' => ceil(($total['total'] ?? 0) / $perPage),
         ];
     }
@@ -316,8 +319,7 @@ class Ingreso
      */
     private function unidadesInternasIngreso(array $ingreso, int $unidadCerrada): int
     {
-        $porCaja = max(1, $unidadCerrada);
-        return (max(0, (int)($ingreso['cantidad_unidad'] ?? 0)) * $porCaja)
+        return max(0, (int)($ingreso['cantidad_unidad'] ?? 0))
             + max(0, (int)($ingreso['cantidad_fraccion'] ?? 0));
     }
 
@@ -1560,6 +1562,143 @@ class Ingreso
                 'venta'     => round($venta, 2),
                 'ganancia'  => round($venta - $inversion, 2),
             ],
+        ];
+    }
+
+    /**
+     * Editar un ingreso manual y reconciliar el inventario de forma transaccional.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public function editar(int $id, array $data, int $idUsuario): array
+    {
+        $ing = $this->obtener($id);
+        if (!$ing) {
+            throw new \RuntimeException('El ingreso no existe');
+        }
+        if ($ing['tipo'] === 'FACTURA_COMPRA') {
+            throw new \RuntimeException('Este ingreso viene de una factura de compra: corríjalo desde la factura.');
+        }
+
+        $cantUnidadNueva = max(0, (int)($data['cantidad_unidad'] ?? 0));
+        $cantFraccionNueva = max(0, (int)($data['cantidad_fraccion'] ?? 0));
+        if ($cantUnidadNueva + $cantFraccionNueva <= 0) {
+            throw new \InvalidArgumentException('La cantidad corregida debe ser mayor que cero');
+        }
+
+        $fechaNueva = trim((string)($data['fecha'] ?? $ing['fecha']));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaNueva)) {
+            throw new \InvalidArgumentException('La fecha del ingreso no es válida');
+        }
+
+        $observacionNueva = trim((string)($data['observacion'] ?? ($ing['observacion'] ?? '')));
+        $valorCompraNuevo = array_key_exists('valor_compra', $data)
+            ? (float)$data['valor_compra']
+            : (float)($ing['valor_compra'] ?? 0);
+        if ($valorCompraNuevo < 0) {
+            throw new \InvalidArgumentException('El valor de compra no puede ser negativo');
+        }
+
+        $idProducto = (int)$ing['id_producto'];
+        $unidadCerrada = max(1, (int)($ing['unidad_cerrada'] ?? 1));
+        $unidadesViejas = $this->unidadesInternasIngreso($ing, $unidadCerrada);
+        $unidadesNuevas = $cantUnidadNueva + $cantFraccionNueva;
+
+        $this->db->beginTransaction();
+        try {
+            $inv = $this->db->fetchOne(
+                "SELECT unidad, fraccion FROM vb_inventario WHERE id_producto = :p FOR UPDATE",
+                ['p' => $idProducto]
+            );
+            if (!$inv) {
+                throw new \RuntimeException('El producto no tiene registro de inventario');
+            }
+
+            $unidadDespuesReversa = (int)$inv['unidad'] - $unidadesViejas;
+            $fraccionDespuesReversa = (int)$inv['fraccion'] - (int)$ing['cantidad_fraccion'];
+            if ($unidadDespuesReversa < 0 || $fraccionDespuesReversa < 0) {
+                throw new \RuntimeException('La corrección dejaría el inventario con cantidades negativas');
+            }
+
+            $unidadFinal = $unidadDespuesReversa + $unidadesNuevas;
+            $fraccionFinal = max(0, $fraccionDespuesReversa);
+
+            $this->revertirPreciosPorIngreso(
+                $idProducto,
+                $id,
+                $idUsuario,
+                'Se corrigió el ingreso #' . $id,
+                $unidadesViejas
+            );
+
+            $this->db->executeAffected(
+                "UPDATE vb_ingresos
+                 SET cantidad_unidad = :unidad,
+                     cantidad_fraccion = :fraccion,
+                     valor_compra = :valor,
+                     observacion = :observacion,
+                     fecha = :fecha
+                 WHERE id_ingreso = :id",
+                [
+                    'unidad' => $cantUnidadNueva,
+                    'fraccion' => $cantFraccionNueva,
+                    'valor' => $valorCompraNuevo,
+                    'observacion' => $observacionNueva,
+                    'fecha' => $fechaNueva,
+                    'id' => $id,
+                ]
+            );
+
+            $this->db->executeAffected(
+                "UPDATE vb_inventario
+                 SET unidad = :unidad, fraccion = :fraccion
+                 WHERE id_producto = :p",
+                [
+                    'unidad' => $unidadFinal,
+                    'fraccion' => $fraccionFinal,
+                    'p' => $idProducto,
+                ]
+            );
+
+            $this->aplicarPreciosIngreso(
+                $idProducto,
+                $valorCompraNuevo,
+                $unidadesNuevas,
+                $unidadDespuesReversa,
+                $idUsuario,
+                $id,
+                'Corrección del ingreso #' . $id,
+                'INGRESO'
+            );
+
+            $this->db->insert(
+                "INSERT INTO vb_movimientos_inventario
+                 (id_producto, tipo, unidad, fraccion, unidad_resultante, fraccion_resultante,
+                  observacion, id_usuario, created_at)
+                 VALUES (:p, 'AJUSTE', :diferencia, 0, :unidad, :fraccion,
+                         :observacion, :uid, NOW())",
+                [
+                    'p' => $idProducto,
+                    'diferencia' => $unidadesNuevas - $unidadesViejas,
+                    'unidad' => $unidadFinal,
+                    'fraccion' => $fraccionFinal,
+                    'observacion' => 'Corrección del ingreso #' . $id,
+                    'uid' => $idUsuario,
+                ]
+            );
+
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollback();
+            throw $e;
+        }
+
+        return [
+            'id_ingreso' => $id,
+            'cantidad_unidad' => $cantUnidadNueva,
+            'cantidad_fraccion' => $cantFraccionNueva,
+            'diferencia_unidades' => $unidadesNuevas - $unidadesViejas,
         ];
     }
 

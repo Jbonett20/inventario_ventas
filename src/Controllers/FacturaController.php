@@ -6,10 +6,12 @@ use SIG\Core\Response;
 use SIG\Core\View;
 use SIG\Core\Session;
 use SIG\Core\Database;
+use SIG\Helpers\TextValidator;
 use SIG\Models\Cliente;
 use SIG\Models\Factura;
 use SIG\Models\Producto;
 use SIG\Models\TurnoCaja;
+use SIG\Models\Vendedor;
 use SIG\Middleware\RoleMiddleware;
 
 class FacturaController
@@ -54,6 +56,8 @@ class FacturaController
         return $view->render('facturacion/index', [
             'title'       => 'Facturación',
             'clientePredeterminado' => (new Cliente())->obtenerPredeterminado(),
+            'clientes'    => (new Cliente())->listar(1, 500)['data'] ?? [],
+            'vendedores'  => (new Vendedor())->listar(true, ''),
             'productos'   => $prodModel->buscar(''),
             'catalogos'   => $prodModel->obtenerCatalogos(),
             'isAdmin'     => RoleMiddleware::isAdmin(),
@@ -129,6 +133,19 @@ class FacturaController
 
         if (empty($data['detalles']) || !is_array($data['detalles'])) {
             Response::error('Debe agregar al menos un producto', 422);
+        }
+
+        try {
+            if (isset($data['pagos']) && is_array($data['pagos'])) {
+                foreach ($data['pagos'] as &$pago) {
+                    if (isset($pago['referencia'])) {
+                        $pago['referencia'] = TextValidator::normalizeOptional((string)$pago['referencia'], 100);
+                    }
+                }
+                unset($pago);
+            }
+        } catch (\InvalidArgumentException $e) {
+            Response::error($e->getMessage(), 422);
         }
 
         $idCliente = (int)($data['id_cliente'] ?? 0);
@@ -215,6 +232,7 @@ class FacturaController
         // Generar HTML de la factura (formato ticket 80mm)
         $html = '<!DOCTYPE html><html><head><meta charset="utf-8">';
         $html .= '<style>';
+        $html .= '@page{size:80mm 297mm;margin:0}';
         $html .= 'body{font-family:"Courier New",monospace;font-size:9px;color:#000;margin:0;padding:0;width:72mm}';
         $html .= '.center{text-align:center}';
         $html .= '.header{border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px}';
