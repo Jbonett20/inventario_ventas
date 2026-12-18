@@ -27,6 +27,10 @@ class FacturaController
 
     public function index(Request $r): string
     {
+        if (!$r->get('tab') && !str_starts_with($r->getUri(), '/facturacion/historial') && !RoleMiddleware::hasPermission('facturacion.crear')) {
+            Response::error('No tienes permiso para acceder a facturación.', 403);
+            return '';
+        }
         $view = new View();
 
         // Si la URL es /facturacion/historial, mostrar historial
@@ -38,7 +42,15 @@ class FacturaController
 
         $db = Database::getInstance();
         $userId = $this->session->getUserId();
-        $turnoAbierto = $userId !== null ? (new TurnoCaja())->obtenerAbierto($userId) : null;
+        $vendedores = RoleMiddleware::isCajero() ? [] : (new Vendedor())->listar(true, '');
+        $turnoCaja = new TurnoCaja();
+        // Administradores y superadministradores no tienen turno: ellos configuran y abren turnos.
+        $esCajero = RoleMiddleware::isCajero();
+        $turnoAbierto = ($esCajero && $userId !== null) ? $turnoCaja->obtenerAbierto($userId) : null;
+        $turnoEstado = ($esCajero && $userId !== null)
+            ? $turnoCaja->estadoCajero($userId)
+            : ['estado' => 'ACTIVO', 'turno' => null, 'mensaje' => ''];
+        $turnosHoy = (new \SIG\Models\TurnoCajaConfig())->vigentesHoy();
 
         // Otherwise show the POS
         $prodModel = new Producto();
@@ -57,12 +69,15 @@ class FacturaController
             'title'       => 'Facturación',
             'clientePredeterminado' => (new Cliente())->obtenerPredeterminado(),
             'clientes'    => (new Cliente())->listar(1, 500)['data'] ?? [],
-            'vendedores'  => (new Vendedor())->listar(true, ''),
+            'vendedores'  => $vendedores,
             'productos'   => $prodModel->buscar(''),
             'catalogos'   => $prodModel->obtenerCatalogos(),
             'isAdmin'     => RoleMiddleware::isAdmin(),
+            'puedeDescuento' => RoleMiddleware::hasPermission('facturacion.descuento'),
             'puedeFE'     => $mostrarFE,
             'turnoAbierto' => $turnoAbierto,
+            'turnoEstado' => $turnoEstado,
+            'turnosHoy'   => $turnosHoy,
             'userId'      => $userId,
             'usuarioNombre' => $usuario['nombre_completo'] ?? $this->session->get('username'),
             'username'    => $this->session->get('username'),
@@ -129,6 +144,10 @@ class FacturaController
 
     public function store(Request $r): void
     {
+        if (!RoleMiddleware::hasPermission('facturacion.crear')) {
+            Response::error('No tienes permiso para facturar.', 403);
+            return;
+        }
         $data = $r->json() ?: $r->all();
 
         if (empty($data['detalles']) || !is_array($data['detalles'])) {
@@ -149,6 +168,13 @@ class FacturaController
         }
 
         $idCliente = (int)($data['id_cliente'] ?? 0);
+        if ($idCliente > 0) {
+            $cliente = (new Cliente())->obtenerPorId($idCliente);
+            if ($cliente === null || (int)($cliente['activo'] ?? 0) !== 1) {
+                Response::error('El cliente seleccionado no está activo.', 422);
+                return;
+            }
+        }
         if ($idCliente <= 0) {
             $idCliente = (int)((new Cliente())->obtenerPredeterminado()['id_cliente'] ?? 0);
         }
@@ -163,11 +189,11 @@ class FacturaController
                     'tipo_pago'    => $data['tipo_pago'] ?? 'EFECTIVO',
                     'venta_credito' => filter_var($data['venta_credito'] ?? false, FILTER_VALIDATE_BOOLEAN),
                     'fecha_vencimiento' => $data['fecha_vencimiento'] ?? null,
-                    'descuento'    => (float)($data['descuento'] ?? 0),
+                    'descuento'    => RoleMiddleware::hasPermission('facturacion.descuento') ? (float)($data['descuento'] ?? 0) : 0,
                     'pago_recibido'=> (float)($data['pago_recibido'] ?? 0),
                     'pagos'        => is_array($data['pagos'] ?? null) ? $data['pagos'] : null,
                     'tipo'         => $data['tipo'] ?? 'NORMAL',
-                    'id_vendedor_registrado' => (int)($data['id_vendedor_registrado'] ?? 0) ?: null,
+                    'id_vendedor_registrado' => RoleMiddleware::isCajero() ? null : ((int)($data['id_vendedor_registrado'] ?? 0) ?: null),
                 ],
                 $data['detalles'],
                 $this->session->getUserId()
@@ -178,6 +204,7 @@ class FacturaController
                 $result['fe_pendiente'] = true;
             }
 
+            $result['comprobante_original'] = $r->getBasePath() . '/facturacion/original/' . (int)$result['id_factura'];
             Response::success($result, 'Factura creada exitosamente');
 
         } catch (\Exception $e) {
@@ -187,6 +214,10 @@ class FacturaController
 
     public function listar(Request $r): void
     {
+        if (!RoleMiddleware::hasPermission('facturacion.historial')) {
+            Response::error('No tienes permiso para consultar facturas.', 403);
+            return;
+        }
         $estadoPago = strtoupper(trim((string)$r->get('estado_pago', '')));
         if (!in_array($estadoPago, ['', 'PENDIENTE', 'PAGADA', 'EN MORA'], true)) {
             Response::error('El estado de pago seleccionado no es válido', 422);
@@ -206,24 +237,73 @@ class FacturaController
             'codigo'    => $r->get('codigo', ''),
             'id_cliente'=> $r->get('id_cliente', ''),
         ];
-        Response::success($this->model->listar($filtros));
+        // El alcance siempre proviene de la sesión, nunca de un filtro del navegador.
+        $filtros['id_vendedor'] = RoleMiddleware::scopeUserId();
+        $resultado = $this->model->listar($filtros);
+        if ($filtros['id_vendedor'] !== null) {
+            foreach ($resultado['data'] as &$factura) {
+                unset($factura['ganancia']);
+            }
+            unset($factura);
+        }
+        Response::success($resultado);
     }
 
     public function obtener(Request $r): void
     {
+        if (!RoleMiddleware::hasPermission('facturacion.historial')) {
+            Response::error('No tienes permiso para consultar facturas.', 403);
+            return;
+        }
         $id = (int)$r->param('id');
-        $fac = $this->model->obtenerConDetalle($id);
-        if (!$fac) { Response::error('Factura no encontrada', 404); }
+        $fac = $this->model->obtenerConDetallePara($id, RoleMiddleware::scopeUserId());
+        if (!$fac) {
+            Response::error('Factura no encontrada', 404);
+            return;
+        }
+        if (RoleMiddleware::isCajero()) {
+            unset($fac['ganancia']);
+        }
         Response::success($fac);
+    }
+
+    /** Comprobante original: solo se entrega al emitir, no desde consultas o reimpresiones. */
+    public function original(Request $r): void
+    {
+        if (!RoleMiddleware::hasPermission('facturacion.crear')) {
+            Response::error('No tienes permiso para emitir comprobantes.', 403);
+            return;
+        }
+        $id = (int)$r->param('id');
+        $factura = $this->model->obtenerConDetallePara($id, RoleMiddleware::scopeUserId());
+        if (!$factura) {
+            Response::error('Factura no encontrada', 404);
+            return;
+        }
+        $this->generarPdf($factura, false);
     }
 
     public function pdf(Request $r): void
     {
+        if (!RoleMiddleware::hasPermission('facturacion.historial')) {
+            Response::error('No tienes permiso para consultar facturas.', 403);
+            return;
+        }
         $id = (int)$r->param('id');
-        $factura = $this->model->obtenerConDetalle($id);
+        $factura = $this->model->obtenerConDetallePara($id, RoleMiddleware::scopeUserId());
 
         if (!$factura) {
             Response::error('Factura no encontrada', 404);
+            return;
+        }
+        $this->generarPdf($factura, true);
+    }
+
+    /** @param array<string, mixed> $factura */
+    private function generarPdf(array $factura, bool $copia): void
+    {
+        if (RoleMiddleware::isCajero()) {
+            unset($factura['ganancia']);
         }
 
         // Datos de la empresa
@@ -247,7 +327,11 @@ class FacturaController
         $html .= '.total-row td{font-weight:bold;font-size:11px}';
         $html .= '.footer{text-align:center;font-size:7px;margin-top:8px;padding-top:4px;border-top:1px dashed #000}';
         $html .= '.cufe-block{font-size:7px;word-break:break-all;margin-top:6px;padding:4px;border-top:1px dashed #000}';
+        $html .= '.watermark{position:fixed;top:58mm;left:0;width:72mm;text-align:center;font-size:26px;font-weight:bold;color:rgba(0,0,0,0.13);transform:rotate(-45deg);letter-spacing:3px;z-index:-1000}';
         $html .= '</style></head><body>';
+        if ($copia) {
+            $html .= '<div class="watermark">COPIA</div>';
+        }
 
         $empresa = htmlspecialchars($factura['empresa_nombre'] ?? 'SISTEMA INTEGRAL DE GESTIÓN');
         $nit = htmlspecialchars($factura['empresa_nit'] ?? '');
@@ -256,6 +340,9 @@ class FacturaController
         $html .= '<h1>' . $empresa . '</h1>';
         if ($nit) $html .= '<p>NIT: ' . $nit . '</p>';
         $html .= '<p style="margin-top:2px"><strong>FACTURA No. ' . htmlspecialchars($factura['codigo'] ?? '') . '</strong></p>';
+        if ($copia) {
+            $html .= '<p><strong>COPIA · Documento de consulta</strong></p>';
+        }
         $html .= '<p>' . htmlspecialchars($factura['fecha'] ?? '') . ' ' . htmlspecialchars(substr($factura['hora'] ?? '', 0, 5)) . ' | ' . htmlspecialchars($factura['tipo'] ?? '') . '</p>';
         $html .= '</div>';
 
@@ -346,11 +433,23 @@ class FacturaController
                 'margin_bottom' => 2,
                 'tempDir'       => sys_get_temp_dir() . '/mpdf',
             ]);
-            $mpdf->SetTitle('Factura #' . ($factura['codigo'] ?? ''));
+            $mpdf->SetTitle(($copia ? 'COPIA - ' : '') . 'Factura #' . ($factura['codigo'] ?? ''));
+            if ($copia) {
+                $mpdf->SetHTMLFooter('<div style="text-align:center;font-size:9px;color:#555">COPIA · Documento de consulta</div>');
+            }
             $mpdf->WriteHTML($html);
-            $mpdf->Output('Factura_' . ($factura['codigo'] ?? '') . '.pdf', 'I');
-        } catch (\Exception $e) {
-            Response::error('Error al generar PDF: ' . $e->getMessage(), 500);
+            $pdf = $mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);
+            if (!defined('SIG_TESTING')) {
+                header('Content-Type: application/pdf');
+                header('Content-Disposition: inline; filename="' . ($copia ? 'Copia_' : 'Factura_') . ($factura['codigo'] ?? '') . '.pdf"');
+                header('Content-Length: ' . strlen($pdf));
+                header('Cache-Control: private, no-store');
+            }
+            echo $pdf;
+        } catch (\Mpdf\MpdfException $e) {
+            error_log('No se pudo generar el comprobante de la factura ' . $id . ': ' . $e->getMessage());
+            Response::error('Error al generar el comprobante de la factura.', 500);
+            return;
         }
         exit;
     }
@@ -361,15 +460,32 @@ class FacturaController
      */
     public function enviarElectronica(Request $r): void
     {
-        if (!RoleMiddleware::hasPermission('facturacion.electronica')) {
+        if (!RoleMiddleware::hasPermission('facturacion.electronica') || !RoleMiddleware::hasPermission('facturacion.crear')) {
             Response::error('No tiene permisos para emitir facturas electrónicas', 403);
+            return;
         }
 
         $data = $r->json() ?: $r->all();
         $idFactura = (int)($data['id_factura'] ?? 0);
-
         if ($idFactura <= 0) {
             Response::error('Debe indicar la factura a enviar', 422);
+        }
+        $fac = $this->model->obtenerConDetallePara($idFactura, RoleMiddleware::scopeUserId());
+        if (!$fac) {
+            Response::error('Factura no encontrada', 404);
+            return;
+        }
+        if ($fac['tipo'] !== 'ELECTRONICA') {
+            Response::error('La factura seleccionada no es electrónica', 422);
+            return;
+        }
+        if ($fac['estado'] !== 'ACTIVA') {
+            Response::error('La factura no está activa', 422);
+            return;
+        }
+        if (!empty($fac['cufe'])) {
+            Response::error('La factura electrónica ya fue emitida. Consulta su copia en el historial.', 409);
+            return;
         }
 
         try {
@@ -402,13 +518,16 @@ class FacturaController
 
             if (empty($res['success'])) {
                 Response::error($res['message'] ?? 'Error al emitir la factura electrónica', 422);
+                return;
             }
 
             Response::success([
                 'id_factura' => $idFactura,
                 'cufe'       => $res['cufe'] ?? null,
                 'qr'         => $res['qr'] ?? null,
+                'comprobante_original' => $r->getBasePath() . '/facturacion/original/' . $idFactura,
             ], $res['message'] ?? 'Factura electrónica emitida exitosamente');
+            return;
         } catch (\Exception $e) {
             Response::error('Error al emitir la factura electrónica: ' . $e->getMessage(), 500);
         }
@@ -416,8 +535,15 @@ class FacturaController
 
     public function anular(Request $r): void
     {
+        if (!RoleMiddleware::hasPermission('facturacion.anular')) {
+            Response::error('No tienes permiso para anular facturas.', 403);
+            return;
+        }
         $id = (int)(($r->json() ?: $r->all())['id_factura'] ?? 0);
-        if ($id <= 0) Response::error('ID inválido');
+        if ($id <= 0) {
+            Response::error('ID inválido');
+            return;
+        }
 
         try {
             $this->model->anular($id);

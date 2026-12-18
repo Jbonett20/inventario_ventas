@@ -3,11 +3,13 @@
         <div class="d-flex align-items-center justify-content-between mb-4">
             <div>
                 <h4 class="fw-bold mb-1"><i class="fas fa-money-bill-wave text-primary me-2"></i>Egresos</h4>
-                <p class="text-muted mb-0">Registro de gastos</p>
+                <p class="text-muted mb-0"><?= \SIG\Middleware\RoleMiddleware::isCajero() ? 'Tus egresos vinculados al turno de caja' : 'Registro de gastos' ?></p>
             </div>
             <div class="d-flex gap-2">
+                <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('reportes.exportar')): ?>
                 <a href="<?= $basePath ?>/exportar/csv?sql=<?= urlencode('SELECT e.fecha AS Fecha, t.nombre AS Tipo, e.pagado_a AS PagadoA, e.valor AS Valor, e.metodo_pago AS MetodoPago, e.observacion AS Observacion FROM vb_egresos e JOIN vb_tipos_egreso t ON e.id_tipo_egreso=t.id_tipo_egreso ORDER BY e.fecha DESC') ?>&nombre=egresos&titulo=Egresos" class="btn btn-outline-success btn-sm rounded-pill"><i class="fas fa-file-excel me-1"></i>Excel</a>
                 <a href="<?= $basePath ?>/exportar/pdf?sql=<?= urlencode('SELECT e.fecha AS Fecha, t.nombre AS Tipo, e.pagado_a AS PagadoA, e.valor AS Valor, e.metodo_pago AS MetodoPago FROM vb_egresos e JOIN vb_tipos_egreso t ON e.id_tipo_egreso=t.id_tipo_egreso ORDER BY e.fecha DESC') ?>&nombre=egresos&titulo=Egresos" class="btn btn-outline-danger btn-sm rounded-pill"><i class="fas fa-file-pdf me-1"></i>PDF</a>
+                <?php endif; ?>
                 <button class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#modalEgreso"><i class="fas fa-plus me-2"></i>Nuevo Egreso</button>
             </div>
         </div>
@@ -18,8 +20,10 @@
 <ul class="nav nav-pills flex-wrap gap-2 mb-3" role="tablist">
     <li class="nav-item"><button class="nav-link active rounded-pill px-3" data-bs-toggle="pill" data-bs-target="#tabEgr" type="button">
         <i class="fas fa-money-bill-wave me-1"></i>Egresos</button></li>
+    <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('egresos.tipos')): ?>
     <li class="nav-item"><button class="nav-link rounded-pill px-3" data-bs-toggle="pill" data-bs-target="#tabTiposEgr" type="button" onclick="cargarTiposEgr()">
         <i class="fas fa-tags me-1"></i>Tipos de Egreso</button></li>
+    <?php endif; ?>
 </ul>
 
 <div class="tab-content">
@@ -81,6 +85,7 @@
 
 </div><!-- /tabEgr -->
 
+<?php if (\SIG\Middleware\RoleMiddleware::hasPermission('egresos.tipos')): ?>
 <!-- ===================== TAB 2: TIPOS DE EGRESO ===================== -->
 <div class="tab-pane fade" id="tabTiposEgr" role="tabpanel">
     <div class="card border-0 shadow-sm">
@@ -120,9 +125,11 @@
         Un tipo con egresos registrados <strong>no se puede eliminar</strong> (se perdería el historial). Desactívelo.
     </div>
 </div>
+<?php endif; ?>
 
 </div><!-- /tab-content -->
 
+<?php if (\SIG\Middleware\RoleMiddleware::hasPermission('egresos.tipos')): ?>
 <!-- Modal Tipos de Egreso -->
 <div class="modal fade" id="modalTipoEgr" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
@@ -163,6 +170,7 @@
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <div class="modal fade" id="modalEgreso" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
@@ -204,7 +212,7 @@
                                 <option value="<?= \SIG\Core\View::esc($metodoPago) ?>"><?= \SIG\Core\View::esc(ucfirst(strtolower($metodoPago))) ?></option>
                                 <?php endforeach; ?>
                             </select>
-                            <small class="text-muted">Los egresos en efectivo requieren un turno abierto.</small>
+                            <small class="text-muted">Los egresos requieren un turno abierto y se descuentan de tu caja.</small>
                         </div>
                         <div class="col-12">
                             <label class="form-label fw-semibold">Observación</label>
@@ -236,7 +244,8 @@ function cargarEgr(page) {
         if (!d.data.length) { html = '<tr><td colspan="8" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x d-block mb-2"></i>Sin egresos</td></tr>'; }
         else { $.each(d.data, function(i, e) {
             html += '<tr><td>' + e.fecha + '</td><td><span class="badge bg-secondary">' + escHtml(e.tipo_nombre) + '</span></td><td>' + escHtml(e.pagado_a||'-') + '</td><td class="fw-bold text-danger">-$' + formatoNumero(e.valor) + '</td><td><span class="badge bg-light text-dark">' + escHtml(e.metodo_pago||'EFECTIVO') + '</span></td><td><small>' + escHtml(e.observacion||'-') + '</small></td><td><small class="text-muted">' + escHtml(e.nombre_usuario||'-') + '</small></td>' +
-                '<td class="text-center"><button class="btn btn-sm btn-outline-danger" onclick="borrarEgreso(' + e.id_egreso + ')" title="Eliminar"><i class="fas fa-trash"></i></button></td></tr>';
+                '<td class="text-center text-nowrap"><a class="btn btn-sm btn-outline-primary me-1" target="_blank" rel="noopener" href="' + BASE_URL + '/egresos/pdf/' + e.id_egreso + '" title="Imprimir egreso"><i class="fas fa-print"></i></a>' +
+                (<?= \SIG\Middleware\RoleMiddleware::hasPermission('egresos.eliminar') ? 'true' : 'false' ?> ? '<button class="btn btn-sm btn-outline-danger" onclick="borrarEgreso(' + e.id_egreso + ')" title="Eliminar"><i class="fas fa-trash"></i></button>' : '') + '</td></tr>';
         }); }
         $('#tbodyEgr').html(html);
         $('#totalEgr').text('$' + formatoNumero(d.suma||0));
@@ -255,6 +264,7 @@ function limpiarFiltroEgr() {
 }
 
 function borrarEgreso(id) {
+    if (<?= \SIG\Middleware\RoleMiddleware::hasPermission('egresos.eliminar') ? 'false' : 'true' ?>) return;
     if (!confirm('¿Eliminar este egreso?\n\nEsta acción no se puede deshacer.')) return;
     $.ajax({
         url: BASE_URL + '/egresos/eliminar', method: 'POST', contentType: 'application/json',
@@ -271,7 +281,7 @@ $('#formEgreso').on('submit', function(e) {
     e.preventDefault();
     var data = $(this).serializeArray().reduce(function(o,i){o[i.name]=i.value;return o;},{});
     $.ajax({url: BASE_URL + '/egresos/guardar', method:'POST', contentType:'application/json', data:JSON.stringify(data),
-        success:function(r){if(r.success){$('#modalEgreso').modal('hide');cargarEgr(1);PNotify.success({text:r.message});}
+        success:function(r){if(r.success){$('#modalEgreso').modal('hide');$('#formEgreso')[0].reset();cargarEgr(1);PNotify.success({text:r.message});}
             else{PNotify.error({text:r.message});}},
         error:function(xhr){PNotify.error({text:(xhr.responseJSON && xhr.responseJSON.message) || 'Error al guardar'});}});
 });

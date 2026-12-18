@@ -1046,16 +1046,6 @@ function previewUrl(url) {
     }
 }
 
-// Inicializar formulario al abrir modal para nuevo producto
-$('#modalProducto').on('show.bs.modal', function() {
-    $('#p_presentacion').data('auto', '0').removeAttr('data-auto');
-    $('#previewPresentacion').remove();
-    if ($('#id_producto').val() === '0') {
-        $('#p_tipo_venta').val('UNIDAD');
-        toggleTipoVenta();
-    }
-});
-
 // Guardar producto (con imagen)
 $('#formProducto').on('submit', function(e) {
     e.preventDefault();
@@ -1180,29 +1170,48 @@ function editarProducto(id) {
     });
 }
 
-// Reset modal al abrir nuevo
-$('#modalProducto').on('show.bs.modal', function(e) {
-    if (!$(this).find('#id_producto').val()) {
-        $('#modalProductoLabel').html('<i class="fas fa-capsules me-2"></i>Nuevo Producto');
-        $('#formProducto')[0].reset();
-        $('#id_producto').val(0);
-        $('#p_tipo_venta').val('UNIDAD');
-        $('#p_unidad_cerrada').val(1);
-        $('#p_unidad_cerrada').prop('readonly', false);
-        $('#p_unidades_intermedias').val(0);
-        $('#p_unidades_por_intermedio').val(1);
-        $('#p_nombre_intermedio').val('');
-        $('#p_valor_intermedio').val('');
-        $('#p_fraccion').val(0);
-        toggleTipoVenta();
-        $('#div_aviso_unidad').hide();
-        $('#p_stock_minimo').val(1);
-        $('#p_umbral_caducidad').val('');
-        // Al crear el producto nace activo y el campo no se muestra
-        $('#div_estado_producto').hide();
-        $('#p_activo').val('1');
-        $('#p_imagen_preview').html('<i class="fas fa-camera text-muted" style="font-size:24px"></i>');
-    }
+// Al cerrar el modal de producto siempre se limpia el formulario para que no
+// queden datos pegados de una edición o de un intento anterior.
+function limpiarModalProducto() {
+    var $form = $('#formProducto');
+    if (!$form.length) return;
+    $form[0].reset();
+    $form.find('input[type="file"]').val('');
+    $('#id_producto').val(0);
+    $('#modalProductoLabel').html('<i class="fas fa-capsules me-2"></i>Nuevo Producto');
+    $('#p_codigo').val('');
+    $('#p_codigo_ayuda').text('Automático (solo números)');
+    $('#p_presentacion').data('auto', '0').removeAttr('data-auto');
+    $('#previewPresentacion').remove();
+    $('#p_tipo_venta').val('UNIDAD');
+    $('#p_unidad_medida').val('');
+    $('#p_cantidad_por_unidad').val('1.0000');
+    $('#p_unidad_cerrada').val(1).prop('readonly', false);
+    $('#p_fraccion').val(0);
+    $('#p_unidades_intermedias').val(0);
+    $('#p_unidades_por_intermedio').val(1);
+    $('#p_nombre_intermedio').val('');
+    $('#p_valor_intermedio').val('');
+    $('#p_stock_minimo').val(1);
+    $('#p_umbral_caducidad').val('');
+    $('#p_activo').val('1');
+    $('#div_estado_producto').hide();
+    $('#div_aviso_unidad').hide();
+    $('#p_imagen_preview').html('<i class="fas fa-camera text-muted" style="font-size:24px"></i>');
+    $('#p_imagen_url').val('');
+    $('#p_rentabilidad').val('');
+    $('#p_tipo_venta_ayuda').text('Se vende por unidades sueltas');
+    $('#p_compra_label').text('Precio Compra');
+    $('#p_compra_ayuda').text('Costo de una unidad');
+    $('#p_venta_label').text('Precio Venta');
+    $('#p_venta_ayuda').text('Precio de venta de la unidad');
+    $('#p_unidad_cerrada_ayuda').text('1 caja = N unidades internas');
+    $('#p_intermedio_ayuda').text('');
+    toggleTipoVenta();
+}
+
+$('#modalProducto').on('hidden.bs.modal', function() {
+    limpiarModalProducto();
 });
 
 // Confirmar eliminar

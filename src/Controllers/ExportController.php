@@ -19,6 +19,10 @@ class ExportController
      */
     public function csv(Request $r): void
     {
+        if (!\SIG\Middleware\RoleMiddleware::hasPermission('reportes.exportar')) {
+            Response::error('No tienes permiso para exportar reportes.', 403);
+            return;
+        }
         $tabla  = $r->get('tabla', '');
         $sql    = $r->get('sql', '');
         $nombre = $r->get('nombre', 'export');
@@ -38,12 +42,12 @@ class ExportController
 
         // Cabeceras
         if (!empty($data)) {
-            fputcsv($output, array_keys($data[0]), ';');
+            fputcsv($output, array_keys($data[0]), ';', '"', '');
         }
 
         // Datos
         foreach ($data as $row) {
-            fputcsv($output, $row, ';');
+            fputcsv($output, $row, ';', '"', '');
         }
 
         fclose($output);
@@ -55,6 +59,10 @@ class ExportController
      */
     public function pdf(Request $r): void
     {
+        if (!\SIG\Middleware\RoleMiddleware::hasPermission('reportes.exportar')) {
+            Response::error('No tienes permiso para exportar reportes.', 403);
+            return;
+        }
         $tabla  = $r->get('tabla', '');
         $sql    = trim((string)$r->get('sql', ''));
         $nombre = $r->get('nombre', 'export');

@@ -14,6 +14,7 @@ use RuntimeException;
 class Database
 {
     private static ?Database $instance = null;
+    private static ?self $testInstance = null;
     private ?PDO $pdo = null;
     /** @var array<string, mixed> */
     private array $config;
@@ -29,10 +30,28 @@ class Database
      */
     public static function getInstance(): self
     {
+        if (self::$testInstance !== null) {
+            return self::$testInstance;
+        }
         if (self::$instance === null) {
             self::$instance = new self();
         }
         return self::$instance;
+    }
+
+    /** Inyecta una conexión aislada para pruebas; null restaura la conexión configurada. */
+    public static function useConnection(?PDO $pdo): void
+    {
+        if ($pdo === null) {
+            self::$testInstance = null;
+            return;
+        }
+        $instance = (new \ReflectionClass(self::class))->newInstanceWithoutConstructor();
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $pdo->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+        $instance->pdo = $pdo;
+        self::$testInstance = $instance;
     }
 
     /**
@@ -139,7 +158,22 @@ class Database
     {
         $pdo = $this->getConnection();
         $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            // PDO SQLite toma los parámetros como texto si se pasan todos en execute().
+            // Enlazar por tipo mantiene las comparaciones numéricas de los filtros.
+            foreach ($params as $key => $value) {
+                $name = is_int($key) ? $key + 1 : ':' . ltrim((string)$key, ':');
+                $stmt->bindValue($name, $value, match (true) {
+                    is_int($value) => PDO::PARAM_INT,
+                    is_bool($value) => PDO::PARAM_BOOL,
+                    $value === null => PDO::PARAM_NULL,
+                    default => PDO::PARAM_STR,
+                });
+            }
+            $stmt->execute();
+        } else {
+            $stmt->execute($params);
+        }
         return $stmt;
     }
 

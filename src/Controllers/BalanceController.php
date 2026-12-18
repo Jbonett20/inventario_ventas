@@ -6,6 +6,8 @@ use SIG\Core\Response;
 use SIG\Core\View;
 use SIG\Core\Session;
 use SIG\Core\Database;
+use SIG\Middleware\RoleMiddleware;
+use SIG\Models\TurnoCaja;
 
 class BalanceController
 {
@@ -23,6 +25,7 @@ class BalanceController
         $view = new View();
         return $view->render('balance/index', [
             'title' => 'Balance Diario',
+            'puedeCerrar' => RoleMiddleware::hasPermission('balance.cerrar'),
         ]);
     }
 
@@ -31,7 +34,18 @@ class BalanceController
      */
     public function resumen(Request $r): void
     {
-        $fecha = $r->get('fecha', date('Y-m-d'));
+        $fecha = $this->fechaValida($r->get('fecha', date('Y-m-d')));
+        if ($fecha === null) {
+            Response::error('Fecha no válida', 422);
+            return;
+        }
+        $scope = RoleMiddleware::scopeUserId();
+        if ($scope !== null) {
+            $datos = $this->datosBalance($fecha, $scope);
+            $datos['propietario'] = (string)$this->session->get('username');
+            Response::success($datos);
+            return;
+        }
 
         // Base diaria: se toma de los turnos de caja abiertos/cerrados ese día
         $base = $this->db->fetchOne(
@@ -88,7 +102,8 @@ class BalanceController
 
         // Cierre del día (si existe)
         $cierre = $this->db->fetchOne(
-            "SELECT * FROM vb_cierres_inventario WHERE fecha_cierre = :fecha",
+            "SELECT id_cierre, periodo, fecha_desde, fecha_hasta, fecha_cierre, estado
+             FROM vb_cierres_inventario WHERE fecha_cierre = :fecha",
             ['fecha' => $fecha]
         );
 
@@ -101,8 +116,19 @@ class BalanceController
         $totalEgresos = (float)($egresos['total'] ?? 0);
         $totalAnuladas = (float)($anuladas['total'] ?? 0);
 
-        // Saldo esperado en caja: base + ventas - cambio - devoluciones EN EFECTIVO - egresos
-        $saldoEsperado = $totalBase + $totalVentas - $totalCambio - $totalDevEfectivo - $totalEgresos;
+        $pagosEfectivo = $this->db->fetchOne(
+            "SELECT COALESCE(SUM(pg.monto), 0) AS total
+             FROM vb_facturas_pagos pg JOIN vb_facturas f ON f.id_factura = pg.id_factura
+             WHERE f.fecha = :fecha AND f.estado = 'ACTIVA' AND UPPER(TRIM(pg.metodo)) = 'EFECTIVO'",
+            ['fecha' => $fecha]
+        );
+        $egresosEfectivo = $this->db->fetchOne(
+            "SELECT COALESCE(SUM(valor), 0) AS total FROM vb_egresos
+             WHERE fecha = :fecha AND UPPER(TRIM(metodo_pago)) = 'EFECTIVO'",
+            ['fecha' => $fecha]
+        );
+        // Los pagos en efectivo ya descuentan el cambio. Otros medios no ingresan a esta caja.
+        $saldoEsperado = round($totalBase + (float)($pagosEfectivo['total'] ?? 0) - $totalDevEfectivo - (float)($egresosEfectivo['total'] ?? 0), 2);
 
         Response::success([
             'fecha'          => $fecha,
@@ -130,6 +156,8 @@ class BalanceController
                 'cantidad' => (int)($anuladas['cantidad'] ?? 0),
                 'total'    => $totalAnuladas,
             ],
+            'ventas_efectivo' => (float)($pagosEfectivo['total'] ?? 0),
+            'egresos_efectivo' => (float)($egresosEfectivo['total'] ?? 0),
             'saldo_esperado' => $saldoEsperado,
             'cerrado'        => $cierre ? true : false,
             'cierre'         => $cierre,
@@ -141,8 +169,29 @@ class BalanceController
      */
     public function detalle(Request $r): void
     {
-        $fecha = $r->get('fecha', date('Y-m-d'));
-        $tipo  = $r->get('tipo', 'facturas'); // facturas, devoluciones, egresos
+        $fecha = $this->fechaValida($r->get('fecha', date('Y-m-d')));
+        if ($fecha === null) {
+            Response::error('Fecha no válida', 422);
+            return;
+        }
+        $tipo  = $r->get('tipo', 'facturas');
+        if (!in_array($tipo, ['facturas', 'devoluciones', 'egresos'], true)) {
+            Response::error('Tipo inválido', 422);
+            return;
+        }
+        $userId = $this->session->getUserId();
+        if ($userId === null) {
+            Response::error('La sesión no tiene un usuario válido.', 401);
+            return;
+        }
+        $scope = RoleMiddleware::scopeUserId();
+        $propietario = $scope !== null ? ' AND COALESCE(t.id_usuario, f.id_vendedor) = :propietario' : '';
+        $propietarioEgreso = $scope !== null ? ' AND e.id_usuario = :propietario' : '';
+        $propietarioDev = $scope !== null ? ' AND d.id_usuario = :propietario' : '';
+        $params = ['fecha' => $fecha];
+        if ($scope !== null) {
+            $params['propietario'] = $scope;
+        }
 
         switch ($tipo) {
             case 'facturas':
@@ -152,10 +201,17 @@ class BalanceController
                             c.nombre AS cliente_nombre
                      FROM vb_facturas f
                      LEFT JOIN vb_clientes c ON f.id_cliente = c.id_cliente
-                     WHERE f.fecha = :fecha
+                     LEFT JOIN vb_turnos_caja t ON f.id_turno = t.id_turno
+                     WHERE f.fecha = :fecha {$propietario}
                      ORDER BY f.hora ASC",
-                    ['fecha' => $fecha]
+                    $params
                 );
+                if ($scope !== null) {
+                    foreach ($data as &$fila) {
+                        unset($fila['ganancia']);
+                    }
+                    unset($fila);
+                }
                 break;
             case 'devoluciones':
                 $data = $this->db->select(
@@ -163,9 +219,9 @@ class BalanceController
                      FROM vb_devoluciones d
                      LEFT JOIN vb_facturas f ON d.id_factura = f.id_factura
                      LEFT JOIN vb_clientes c ON d.id_cliente = c.id_cliente
-                     WHERE d.fecha = :fecha
+                     WHERE d.fecha = :fecha {$propietarioDev}
                      ORDER BY d.created_at ASC",
-                    ['fecha' => $fecha]
+                    $params
                 );
                 break;
             case 'egresos':
@@ -173,9 +229,9 @@ class BalanceController
                     "SELECT e.*, te.nombre AS tipo_egreso_nombre
                      FROM vb_egresos e
                      LEFT JOIN vb_tipos_egreso te ON e.id_tipo_egreso = te.id_tipo_egreso
-                     WHERE e.fecha = :fecha
+                     WHERE e.fecha = :fecha {$propietarioEgreso}
                      ORDER BY e.created_at ASC",
-                    ['fecha' => $fecha]
+                    $params
                 );
                 break;
             default:
@@ -196,7 +252,19 @@ class BalanceController
     public function cerrar(Request $r): void
     {
         $data  = $r->json() ?: $r->all();
-        $fecha = $data['fecha'] ?? date('Y-m-d');
+        $fecha = $this->fechaValida($data['fecha'] ?? date('Y-m-d'));
+        if ($fecha === null) {
+            Response::error('Fecha no válida', 422);
+            return;
+        }
+        if ($fecha !== date('Y-m-d')) {
+            Response::error('Solo se puede cerrar la fecha actual.', 422);
+            return;
+        }
+        if (!RoleMiddleware::isAdmin() && !(new TurnoCaja())->obtenerAbierto((int)$this->session->getUserId())) {
+            Response::error('No tienes un turno de caja abierto.', 409);
+            return;
+        }
 
         try {
             $res = (new \SIG\Models\CierreInventario())->cerrar(
@@ -213,35 +281,126 @@ class BalanceController
         }
     }
 
+    private function fechaValida(mixed $fecha): ?string
+    {
+        if (!is_string($fecha) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $fecha)) {
+            return null;
+        }
+        $partes = explode('-', $fecha);
+        return checkdate((int)$partes[1], (int)$partes[2], (int)$partes[0]) ? $fecha : null;
+    }
+
+    /** @return array<string, mixed> */
+    private function datosBalance(string $fecha, ?int $idUsuario): array
+    {
+        $filtro = $idUsuario !== null ? ' AND id_usuario = :propietario' : '';
+        $params = ['fecha' => $fecha];
+        if ($idUsuario !== null) {
+            $params['propietario'] = $idUsuario;
+        }
+        $turnoCaja = new TurnoCaja();
+        $base = $this->db->fetchOne(
+            "SELECT COALESCE(SUM(base_inicial), 0) AS total FROM vb_turnos_caja WHERE fecha = :fecha {$filtro}",
+            $params
+        );
+        $turnos = $this->db->select(
+            "SELECT id_turno, fecha, abierto_en, cerrado_en, estado, base_inicial, efectivo_esperado, efectivo_contado, diferencia
+             FROM vb_turnos_caja WHERE fecha = :fecha {$filtro} ORDER BY id_turno ASC",
+            $params
+        );
+        $filtroVenta = $idUsuario !== null ? ' AND COALESCE(t.id_usuario, f.id_vendedor) = :propietario' : '';
+        $ventas = $this->db->fetchOne(
+            "SELECT COUNT(*) AS cantidad, COALESCE(SUM(f.total), 0) AS total, COALESCE(SUM(f.cambio), 0) AS cambio
+             FROM vb_facturas f LEFT JOIN vb_turnos_caja t ON f.id_turno = t.id_turno
+             WHERE f.fecha = :fecha AND f.estado = 'ACTIVA' {$filtroVenta}",
+            $params
+        );
+        $devoluciones = $this->db->fetchOne(
+            "SELECT COUNT(*) AS cantidad, COALESCE(SUM(total), 0) AS total
+             FROM vb_devoluciones WHERE fecha = :fecha {$filtro}",
+            $params
+        );
+        $egresos = $this->db->fetchOne(
+            "SELECT COUNT(*) AS cantidad, COALESCE(SUM(valor), 0) AS total
+             FROM vb_egresos WHERE fecha = :fecha {$filtro}",
+            $params
+        );
+        $pagos = $turnoCaja->totalesPorMetodo($this->db->select(
+            "SELECT UPPER(TRIM(pg.metodo)) AS metodo, COALESCE(SUM(pg.monto), 0) AS total
+             FROM vb_facturas_pagos pg JOIN vb_facturas f ON f.id_factura = pg.id_factura
+             LEFT JOIN vb_turnos_caja t ON f.id_turno = t.id_turno
+             WHERE f.fecha = :fecha AND f.estado = 'ACTIVA' {$filtroVenta}
+             GROUP BY UPPER(TRIM(pg.metodo))",
+            $params
+        ));
+        $egresosEfectivo = $this->db->fetchOne(
+            "SELECT COALESCE(SUM(valor), 0) AS total FROM vb_egresos
+             WHERE fecha = :fecha AND UPPER(TRIM(metodo_pago)) = 'EFECTIVO' {$filtro}",
+            $params
+        );
+        $devEfectivo = $this->db->fetchOne(
+            "SELECT COALESCE(SUM(CASE WHEN p.dev_efectivo IS NULL THEN d.total ELSE p.dev_efectivo END), 0) AS total
+             FROM vb_devoluciones d
+             LEFT JOIN (SELECT id_devolucion, SUM(CASE WHEN UPPER(TRIM(metodo)) = 'EFECTIVO' THEN monto ELSE 0 END) AS dev_efectivo
+                        FROM vb_devoluciones_pagos GROUP BY id_devolucion) p ON p.id_devolucion = d.id_devolucion
+             WHERE d.fecha = :fecha {$filtro}",
+            $params
+        );
+        $totalBase = (float)($base['total'] ?? 0);
+        $totalVentas = (float)($ventas['total'] ?? 0);
+        $totalCambio = (float)($ventas['cambio'] ?? 0);
+        $totalDev = (float)($devoluciones['total'] ?? 0);
+        $totalDevEfectivo = (float)($devEfectivo['total'] ?? 0);
+        $totalEgresos = (float)($egresos['total'] ?? 0);
+        $efectivoEgresos = (float)($egresosEfectivo['total'] ?? 0);
+        $efectivoVentas = (float)($pagos['EFECTIVO'] ?? 0);
+        $saldo = round($totalBase + $efectivoVentas - $totalDevEfectivo - $efectivoEgresos, 2);
+        // Para consultar días ya cerrados, mostrar el efectivo contado de cada turno.
+        if ($turnos !== [] && !in_array('ABIERTO', array_column($turnos, 'estado'), true)) {
+            $saldo = round(array_sum(array_map(static fn(array $t): float => (float)($t['efectivo_contado'] ?? 0), $turnos)), 2);
+        }
+        $medios = [];
+        foreach ($pagos as $metodo => $monto) {
+            if ($metodo !== 'EFECTIVO' && abs($monto) > 0.009) {
+                $medios[] = ['metodo' => $metodo, 'ventas' => $monto];
+            }
+        }
+        return [
+            'fecha' => $fecha,
+            'base_diaria' => $totalBase,
+            'turnos' => ['cantidad' => count($turnos), 'abiertos' => count(array_filter($turnos, static fn(array $t): bool => $t['estado'] === 'ABIERTO'))],
+            'lista_turnos' => $turnos,
+            'ventas' => ['cantidad' => (int)($ventas['cantidad'] ?? 0), 'total' => $totalVentas, 'total_cambio' => $totalCambio],
+            'devoluciones' => ['cantidad' => (int)($devoluciones['cantidad'] ?? 0), 'total' => $totalDev, 'total_efectivo' => $totalDevEfectivo],
+            'egresos' => ['cantidad' => (int)($egresos['cantidad'] ?? 0), 'total' => $totalEgresos, 'total_efectivo' => $efectivoEgresos],
+            'ventas_efectivo' => $efectivoVentas,
+            'medios_no_efectivos' => $medios,
+            'saldo_esperado' => $saldo,
+            'cerrado' => $turnos !== [] && !in_array('ABIERTO', array_column($turnos, 'estado'), true),
+            'propio' => $idUsuario !== null,
+        ];
+    }
+
     /**
      * Exportar balance a PDF
      */
     public function exportarPdf(Request $r): void
     {
-        $fecha = $r->get('fecha', date('Y-m-d'));
-
-        // Obtener datos del balance
-        $resumen = $this->db->fetchOne(
-            "SELECT 
-                (SELECT COALESCE(SUM(base_inicial), 0) FROM vb_turnos_caja WHERE fecha = :f1) AS base_diaria,
-                (SELECT COALESCE(COUNT(*), 0) FROM vb_facturas WHERE fecha = :f2 AND estado = 'ACTIVA') AS ventas_cant,
-                (SELECT COALESCE(SUM(total), 0) FROM vb_facturas WHERE fecha = :f3 AND estado = 'ACTIVA') AS ventas_total,
-                (SELECT COALESCE(SUM(cambio), 0) FROM vb_facturas WHERE fecha = :f4 AND estado = 'ACTIVA') AS ventas_cambio,
-                (SELECT COALESCE(COUNT(*), 0) FROM vb_devoluciones WHERE fecha = :f5) AS devoluciones_cant,
-                (SELECT COALESCE(SUM(total), 0) FROM vb_devoluciones WHERE fecha = :f6) AS devoluciones_total,
-                (SELECT COALESCE(COUNT(*), 0) FROM vb_egresos WHERE fecha = :f7) AS egresos_cant,
-                (SELECT COALESCE(SUM(valor), 0) FROM vb_egresos WHERE fecha = :f8) AS egresos_total
-            ",
-            ['f1' => $fecha, 'f2' => $fecha, 'f3' => $fecha, 'f4' => $fecha,
-             'f5' => $fecha, 'f6' => $fecha, 'f7' => $fecha, 'f8' => $fecha]
-        );
-
-        $ventas = (float)($resumen['ventas_total'] ?? 0);
-        $cambio = (float)($resumen['ventas_cambio'] ?? 0);
-        $devoluciones = (float)($resumen['devoluciones_total'] ?? 0);
-        $egresos = (float)($resumen['egresos_total'] ?? 0);
-        $base = (float)($resumen['base_diaria'] ?? 0);
-        $saldo = $base + $ventas - $cambio - $devoluciones - $egresos;
+        $fecha = $this->fechaValida($r->get('fecha', date('Y-m-d')));
+        if ($fecha === null) {
+            Response::error('Fecha no válida', 422);
+            return;
+        }
+        $scope = RoleMiddleware::scopeUserId();
+        $datos = $this->datosBalance($fecha, $scope);
+        $resumen = $datos;
+        $ventas = (float)$datos['ventas']['total'];
+        $cambio = (float)$datos['ventas']['total_cambio'];
+        $devoluciones = (float)$datos['devoluciones']['total_efectivo'];
+        $egresos = (float)$datos['egresos']['total_efectivo'];
+        $base = (float)$datos['base_diaria'];
+        $saldo = (float)$datos['saldo_esperado'];
+        $nombreCajero = $scope !== null ? (string)$this->session->get('username') : '';
 
         $html = '<!DOCTYPE html><html><head><meta charset="utf-8">';
         $html .= '<style>
@@ -258,14 +417,36 @@ class BalanceController
         </style></head><body>';
         $html .= '<h1>Balance Diario</h1>';
         $html .= '<p class="fecha">' . $fecha . '</p>';
+        if ($nombreCajero !== '') {
+            $html .= '<p class="fecha">Cajero: ' . htmlspecialchars($nombreCajero, ENT_QUOTES, 'UTF-8') . '</p>';
+        }
         $html .= '<hr>';
         $html .= '<table><tr><td class="label">Base diaria:</td><td class="right">$' . number_format($base, 0, ',', '.') . '</td></tr>';
-        $html .= '<tr><td class="label">Ventas (' . (int)($resumen['ventas_cant'] ?? 0) . '):</td><td class="right">$' . number_format($ventas, 0, ',', '.') . '</td></tr>';
-        $html .= '<tr><td class="label">Vueltas (cambio):</td><td class="right">-$' . number_format($cambio, 0, ',', '.') . '</td></tr>';
-        $html .= '<tr><td class="label">Devoluciones (' . (int)($resumen['devoluciones_cant'] ?? 0) . '):</td><td class="right">-$' . number_format($devoluciones, 0, ',', '.') . '</td></tr>';
-        $html .= '<tr><td class="label">Egresos (' . (int)($resumen['egresos_cant'] ?? 0) . '):</td><td class="right">-$' . number_format($egresos, 0, ',', '.') . '</td></tr>';
-        $html .= '<tr class="total-row"><td>SALDO ESPERADO:</td><td class="right">$' . number_format($saldo, 0, ',', '.') . '</td></tr>';
+        $html .= '<tr><td class="label">Ventas (' . $datos['ventas']['cantidad'] . '):</td><td class="right">$' . number_format($ventas, 0, ',', '.') . '</td></tr>';
+        $html .= '<tr><td class="label">Ventas en efectivo (netas de cambio):</td><td class="right">$' . number_format($datos['ventas_efectivo'], 0, ',', '.') . '</td></tr>';
+        $html .= '<tr><td class="label">Cambio entregado (ya descontado):</td><td class="right">$' . number_format($cambio, 0, ',', '.') . '</td></tr>';
+        $html .= '<tr><td class="label">Devoluciones en efectivo (' . $datos['devoluciones']['cantidad'] . '):</td><td class="right">-$' . number_format($devoluciones, 0, ',', '.') . '</td></tr>';
+        $html .= '<tr><td class="label">Egresos en efectivo (' . $datos['egresos']['cantidad'] . '):</td><td class="right">-$' . number_format($egresos, 0, ',', '.') . '</td></tr>';
+        $html .= '<tr class="total-row"><td>EFECTIVO ESPERADO:</td><td class="right">$' . number_format($saldo, 0, ',', '.') . '</td></tr>';
         $html .= '</table>';
+        if ($datos['medios_no_efectivos']) {
+            $html .= '<p><strong>Otros medios de pago (no suman al efectivo)</strong></p><table><tr><th>Medio</th><th class="right">Ventas</th></tr>';
+            foreach ($datos['medios_no_efectivos'] as $medio) {
+                $html .= '<tr><td>' . htmlspecialchars($medio['metodo'], ENT_QUOTES, 'UTF-8') . '</td><td class="right">$' . number_format($medio['ventas'], 0, ',', '.') . '</td></tr>';
+            }
+            $html .= '</table>';
+        }
+        if ($datos['propio']) {
+            $html .= '<p><strong>Turnos del cajero</strong></p><table><tr><th>Turno</th><th>Estado</th><th>Base</th><th class="right">Efectivo contado</th></tr>';
+            foreach ($datos['lista_turnos'] as $turno) {
+                $html .= '<tr><td>#' . (int)$turno['id_turno'] . '</td><td>' . htmlspecialchars($turno['estado'], ENT_QUOTES, 'UTF-8') . '</td><td>$' . number_format((float)$turno['base_inicial'], 0, ',', '.') . '</td><td class="right">'
+                    . ($turno['efectivo_contado'] !== null ? '$' . number_format((float)$turno['efectivo_contado'], 0, ',', '.') : 'En curso') . '</td></tr>';
+            }
+            if (!$datos['lista_turnos']) {
+                $html .= '<tr><td colspan="4">Sin turnos registrados</td></tr>';
+            }
+            $html .= '</table>';
+        }
         $html .= '<hr>';
         $html .= '<p style="text-align:center;font-size:10px;color:#999">Generado el ' . date('d/m/Y H:i') . '</p>';
         $html .= '</body></html>';
@@ -292,7 +473,20 @@ class BalanceController
      */
     public function exportarCsv(Request $r): void
     {
-        $fecha = $r->get('fecha', date('Y-m-d'));
+        $fecha = $this->fechaValida($r->get('fecha', date('Y-m-d')));
+        if ($fecha === null) {
+            Response::error('Fecha no válida', 422);
+            return;
+        }
+        $scope = RoleMiddleware::scopeUserId();
+        $params = ['fecha' => $fecha];
+        $propietario = '';
+        $joinTurno = '';
+        if ($scope !== null) {
+            $joinTurno = 'LEFT JOIN vb_turnos_caja t ON f.id_turno = t.id_turno';
+            $propietario = ' AND COALESCE(t.id_usuario, f.id_vendedor) = :propietario';
+            $params['propietario'] = $scope;
+        }
 
         // Facturas del día
         $facturas = $this->db->select(
@@ -301,9 +495,10 @@ class BalanceController
                     f.total AS Total, f.cambio AS Cambio, f.estado AS Estado
              FROM vb_facturas f
              LEFT JOIN vb_clientes c ON f.id_cliente = c.id_cliente
-             WHERE f.fecha = :fecha
+             {$joinTurno}
+             WHERE f.fecha = :fecha {$propietario}
              ORDER BY f.hora ASC",
-            ['fecha' => $fecha]
+            $params
         );
 
         header('Content-Type: text/csv; charset=utf-8');
@@ -313,13 +508,13 @@ class BalanceController
         $output = fopen('php://output', 'w');
         fprintf($output, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
-        fputcsv($output, ['BALANCE DIARIO - ' . $fecha], ';');
-        fputcsv($output, [], ';');
+        fputcsv($output, ['BALANCE DIARIO - ' . $fecha], ';', '"', '');
+        fputcsv($output, [], ';', '"', '');
 
         if (!empty($facturas)) {
-            fputcsv($output, array_keys($facturas[0]), ';');
+            fputcsv($output, array_keys($facturas[0]), ';', '"', '');
             foreach ($facturas as $row) {
-                fputcsv($output, $row, ';');
+                fputcsv($output, $row, ';', '"', '');
             }
         }
 

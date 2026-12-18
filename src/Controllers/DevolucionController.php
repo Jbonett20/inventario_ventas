@@ -7,6 +7,7 @@ use SIG\Core\View;
 use SIG\Core\Session;
 use SIG\Models\Devolucion;
 use SIG\Models\Factura;
+use SIG\Middleware\RoleMiddleware;
 
 class DevolucionController
 {
@@ -24,6 +25,10 @@ class DevolucionController
      */
     public function index(Request $r): string
     {
+        if (!RoleMiddleware::hasPermission('devoluciones.gestion')) {
+            Response::error('No tienes permiso para gestionar devoluciones.', 403);
+            return '';
+        }
         $view = new View();
         return $view->render('devoluciones/index', [
             'title' => 'Devoluciones',
@@ -35,6 +40,10 @@ class DevolucionController
      */
     public function store(Request $r): void
     {
+        if (!RoleMiddleware::hasPermission('devoluciones.gestion')) {
+            Response::error('No tienes permiso para procesar devoluciones.', 403);
+            return;
+        }
         $data = $r->json() ?: $r->all();
 
         if (empty($data['id_factura'])) {
@@ -54,6 +63,9 @@ class DevolucionController
         }
 
         try {
+            if ((new Factura())->obtenerConDetallePara((int)$data['id_factura'], RoleMiddleware::scopeUserId()) === null) {
+                Response::error('Factura no encontrada', 404);
+            }
             $id = $this->model->crear($data, $userId);
             Response::success(['id_devolucion' => $id], 'Devolución procesada correctamente');
         } catch (\Exception $e) {
@@ -66,9 +78,13 @@ class DevolucionController
      */
     public function listar(Request $r): void
     {
+        if (!RoleMiddleware::hasPermission('devoluciones.gestion')) {
+            Response::error('No tienes permiso para consultar devoluciones.', 403);
+            return;
+        }
         $page   = (int)$r->get('page', 1);
         $search = $r->get('search', '');
-        Response::success($this->model->listar($page, 25, $search));
+        Response::success($this->model->listar($page, 25, $search, RoleMiddleware::scopeUserId()));
     }
 
     /**
@@ -76,8 +92,12 @@ class DevolucionController
      */
     public function obtener(Request $r): void
     {
+        if (!RoleMiddleware::hasPermission('devoluciones.gestion')) {
+            Response::error('No tienes permiso para consultar devoluciones.', 403);
+            return;
+        }
         $id = (int)$r->param('id');
-        $dev = $this->model->obtenerConDetalle($id);
+        $dev = $this->model->obtenerConDetalle($id, RoleMiddleware::scopeUserId());
         if (!$dev) {
             Response::error('Devolución no encontrada', 404);
         }
@@ -89,9 +109,13 @@ class DevolucionController
      */
     public function obtenerFactura(Request $r): void
     {
+        if (!RoleMiddleware::hasPermission('devoluciones.gestion')) {
+            Response::error('No tienes permiso para procesar devoluciones.', 403);
+            return;
+        }
         $id = (int)$r->param('id');
         $facturaModel = new Factura();
-        $fac = $facturaModel->obtenerConDetalle($id);
+        $fac = $facturaModel->obtenerConDetallePara($id, RoleMiddleware::scopeUserId());
         if (!$fac) {
             Response::error('Factura no encontrada', 404);
         }

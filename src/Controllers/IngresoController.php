@@ -43,6 +43,37 @@ class IngresoController
         ));
     }
 
+    /**
+     * Ajuste de inventario general desde el módulo Inventario.
+     * Solo administrador/superadministrador. No modifica los precios del producto.
+     * POST /inventario/ajuste-inventario
+     */
+    public function ajusteInventario(Request $r): void
+    {
+        $userTipo = $this->session->getUserType();
+        if (!in_array($userTipo, [0, 3], true)) {
+            Response::error('Solo el administrador puede realizar ajustes de inventario general.', 403);
+            return;
+        }
+
+        $data = $r->json() ?: $r->all();
+        try {
+            foreach (['observacion'] as $campo) {
+                if (array_key_exists($campo, $data)) {
+                    $data[$campo] = TextValidator::normalizeOptional((string)$data[$campo], 500);
+                }
+            }
+            $resultado = $this->model->crearAjusteInventario($data, (int)$this->session->getUserId());
+            Response::success($resultado, 'Ajuste de inventario registrado correctamente. El precio del producto no fue modificado.');
+        } catch (\InvalidArgumentException $e) {
+            Response::error($e->getMessage(), 422);
+        } catch (\RuntimeException $e) {
+            Response::error($e->getMessage(), 422);
+        } catch (\Throwable $e) {
+            Response::error('Error al registrar el ajuste de inventario: ' . $e->getMessage(), 500);
+        }
+    }
+
     public function store(Request $r): void
     {
         $data = $r->json() ?: $r->all();

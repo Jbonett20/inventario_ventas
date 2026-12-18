@@ -6,9 +6,13 @@
                 <p class="text-muted mb-0">Gestión de ventas a crédito</p>
             </div>
             <div class="d-flex gap-2">
+                <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('reportes.exportar')): ?>
                 <a href="<?= $basePath ?>/exportar/csv?sql=<?= urlencode('SELECT c.codigo AS Codigo, cl.nombre AS Cliente, c.valor_total AS Total, c.saldo_pendiente AS Saldo, c.fecha_inicio AS Inicio, c.fecha_fin AS Fin, c.estado AS Estado FROM vb_creditos c JOIN vb_clientes cl ON c.id_cliente=cl.id_cliente ORDER BY c.created_at DESC') ?>&nombre=creditos&titulo=Creditos" class="btn btn-outline-success btn-sm rounded-pill"><i class="fas fa-file-excel me-1"></i>Excel</a>
                 <a href="<?= $basePath ?>/exportar/pdf?sql=<?= urlencode('SELECT c.codigo AS Codigo, cl.nombre AS Cliente, c.valor_total AS Total, c.saldo_pendiente AS Saldo, c.estado AS Estado FROM vb_creditos c JOIN vb_clientes cl ON c.id_cliente=cl.id_cliente ORDER BY c.created_at DESC') ?>&nombre=creditos&titulo=Creditos" class="btn btn-outline-danger btn-sm rounded-pill"><i class="fas fa-file-pdf me-1"></i>PDF</a>
+                <?php endif; ?>
+                <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('creditos.crear')): ?>
                 <button class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#modalCredito"><i class="fas fa-plus me-2"></i>Nuevo Crédito</button>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -21,7 +25,7 @@
             <div class="card-body py-3">
                 <small class="text-muted d-block">Cartera por cobrar</small>
                 <h4 class="fw-bold mb-0 text-danger" id="cred_cartera">$0</h4>
-                <small class="text-muted">activos + vencidos</small>
+                <small class="text-muted"><?= \SIG\Middleware\RoleMiddleware::isCajero() ? 'de tus créditos' : 'activos + vencidos' ?></small>
             </div>
         </div>
     </div>
@@ -189,14 +193,21 @@
 <script>
 function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
 function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
+const puedeAbonarCreditos = <?= \SIG\Middleware\RoleMiddleware::hasPermission('creditos.abonar') ? 'true' : 'false' ?>;
+const puedeAdministrarCreditos = <?= \SIG\Middleware\RoleMiddleware::hasPermission('creditos.administrar') ? 'true' : 'false' ?>;
 let pc = 1;
 function cargarCred(page) {
     page = page || 1; pc = page;
     var estado = $('#filtroEstadoCred').val() || '';
     $('#tbodyCred').html('<tr><td colspan="8" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>');
     $.getJSON(BASE_URL + '/creditos/listar', {page, estado}, function(r) {
-        if (!r.success) return; var d = r.data, html = '';
-        if (!d.data.length) { html = '<tr><td colspan="8" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x d-block mb-2"></i>No hay créditos</td></tr>'; }
+        if (!r.success) {
+            $('#tbodyCred').html('<tr><td colspan="8" class="text-center text-danger py-5">' + escHtml(r.message || 'No se pudieron cargar los créditos') + '</td></tr>');
+            $('#infoPagCred').text('');
+            return;
+        }
+        var d = r.data, html = '';
+        if (!d || !d.data || !d.data.length) { html = '<tr><td colspan="8" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x d-block mb-2"></i>No hay registros</td></tr>'; }
         else { $.each(d.data, function(i, c) {
             var estClass = 'secondary';
             if (c.estado === 'ACTIVO') estClass = 'warning';
@@ -208,17 +219,16 @@ function cargarCred(page) {
                 ? ' title="Motivo: ' + escHtml(c.motivo_inhabilitado || 'sin motivo') + ' (' + (c.fecha_inhabilitado || '') + (c.usuario_inhabilito ? ' - ' + escHtml(c.usuario_inhabilito) : '') + ')"'
                 : '';
 
-            // Botón de abono: bloqueado si está inhabilitado o ya pagado
-            var btnAbono = (inhabilitado || c.estado === 'PAGADO')
-                ? '<button class="btn btn-sm btn-outline-secondary" disabled title="No disponible"><i class="fas fa-hand-holding-usd"></i></button>'
-                : '<button class="btn btn-sm btn-success" onclick="abrirAbono(' + c.id_credito + ',\'' + escHtml(c.codigo) + '\',' + c.saldo_pendiente + ')" title="Registrar abono"><i class="fas fa-hand-holding-usd"></i></button>';
-
-            // Botón inhabilitar / reactivar
-            var btnEstado = inhabilitado
-                ? '<button class="btn btn-sm btn-outline-primary" onclick="reactivarCredito(' + c.id_credito + ',\'' + escHtml(c.codigo) + '\')" title="Reactivar crédito"><i class="fas fa-undo"></i></button>'
-                : ((c.estado === 'PAGADO')
-                    ? ''
-                    : '<button class="btn btn-sm btn-outline-dark" onclick="abrirInhabilitar(' + c.id_credito + ',\'' + escHtml(c.codigo) + '\',' + c.saldo_pendiente + ')" title="Inhabilitar crédito"><i class="fas fa-ban"></i></button>');
+            var btnAbono = '';
+            if (puedeAbonarCreditos && !inhabilitado && c.estado !== 'PAGADO') {
+                btnAbono = '<button class="btn btn-sm btn-success" onclick="abrirAbono(' + c.id_credito + ',\'' + escHtml(c.codigo) + '\',' + c.saldo_pendiente + ')" title="Registrar abono"><i class="fas fa-hand-holding-usd"></i></button>';
+            }
+            var btnEstado = '';
+            if (puedeAdministrarCreditos) {
+                btnEstado = inhabilitado
+                    ? '<button class="btn btn-sm btn-outline-primary" onclick="reactivarCredito(' + c.id_credito + ',\'' + escHtml(c.codigo) + '\')" title="Reactivar crédito"><i class="fas fa-undo"></i></button>'
+                    : (c.estado === 'PAGADO' ? '' : '<button class="btn btn-sm btn-outline-dark" onclick="abrirInhabilitar(' + c.id_credito + ',\'' + escHtml(c.codigo) + '\',' + c.saldo_pendiente + ')" title="Inhabilitar crédito"><i class="fas fa-ban"></i></button>');
+            }
 
             html += '<tr' + (inhabilitado ? ' class="table-secondary"' : '') + '>' +
                 '<td><strong>' + escHtml(c.codigo) + '</strong></td><td>' + escHtml(c.cliente_nombre) + '</td>' +
@@ -226,7 +236,7 @@ function cargarCred(page) {
                 '<td class="fw-bold ' + (c.saldo_pendiente > 0 ? 'text-danger' : 'text-success') + '">$' + formatoNumero(c.saldo_pendiente) + '</td>' +
                 '<td>' + c.fecha_inicio + '</td><td>' + (c.fecha_fin || '-') + '</td>' +
                 '<td><span class="badge bg-' + estClass + '"' + motivoTxt + '>' + c.estado + '</span></td>' +
-                '<td class="text-nowrap">' + btnAbono + ' ' + btnEstado + '</td></tr>';
+                '<td class="text-nowrap">' + (btnAbono + ' ' + btnEstado).trim() + '</td></tr>';
         }); }
         $('#tbodyCred').html(html);
         $('#infoPagCred').text(d.data.length + ' de ' + d.total);
@@ -242,6 +252,10 @@ function cargarCred(page) {
         var ph = '';
         for (var i = 1; i <= d.totalPages; i++) { ph += '<li class="page-item ' + (i === d.page ? 'active' : '') + '"><a class="page-link" href="#" onclick="cargarCred(' + i + ');return false;">' + i + '</a></li>'; }
         $('#pagCred').html(ph);
+    }).fail(function(xhr) {
+        var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'No se pudieron cargar los créditos';
+        $('#tbodyCred').html('<tr><td colspan="8" class="text-center text-danger py-5">' + escHtml(msg) + '</td></tr>');
+        $('#infoPagCred').text('');
     });
 }
 
@@ -269,7 +283,9 @@ $('#formCredito').on('submit', function(e) {
     e.preventDefault();
     var data = $(this).serializeArray().reduce(function(o,i){o[i.name]=i.value;return o;},{});
     $.ajax({url: BASE_URL + '/creditos/guardar', method:'POST', contentType:'application/json', data:JSON.stringify(data),
-        success:function(r){if(r.success){$('#modalCredito').modal('hide');cargarCred(1);PNotify.success({text:r.message});}}});
+        success:function(r){if(r.success){$('#modalCredito').modal('hide');$('#formCredito')[0].reset();cargarCred(1);PNotify.success({text:r.message});}
+            else{PNotify.error({text:r.message});}},
+        error:function(xhr){PNotify.error({text:(xhr.responseJSON&&xhr.responseJSON.message)||'Error al crear el crédito'});}});
 });
 
 function abrirAbono(id, codigo, saldo) {

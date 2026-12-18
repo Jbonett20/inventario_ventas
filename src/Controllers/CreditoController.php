@@ -6,6 +6,7 @@ use SIG\Core\Response;
 use SIG\Core\View;
 use SIG\Core\Session;
 use SIG\Models\Credito;
+use SIG\Middleware\RoleMiddleware;
 
 class CreditoController
 {
@@ -15,6 +16,10 @@ class CreditoController
 
     public function index(Request $r): string
     {
+        if (!RoleMiddleware::hasPermission('creditos.gestion')) {
+            Response::error('No tienes permiso para acceder a créditos.', 403);
+            return '';
+        }
         return (new View())->render('creditos/index', ['title' => 'Créditos']);
     }
 
@@ -23,18 +28,28 @@ class CreditoController
         Response::success($this->model->listar(
             (int)$r->get('page', 1),
             25,
-            (string)$r->get('estado', '')
+            (string)$r->get('estado', ''),
+            RoleMiddleware::scopeUserId()
         ));
     }
 
     public function store(Request $r): void
     {
         $data = $r->json() ?: $r->all();
-        if (empty($data['id_cliente']) || empty($data['valor_total'])) {
+        if (empty($data['id_cliente']) || !isset($data['valor_total'])) {
             Response::error('Cliente y valor total requeridos', 422);
+            return;
         }
-        $id = $this->model->crear($data, $this->session->getUserId());
-        Response::success(['id' => $id], 'Crédito creado');
+        if (!is_numeric($data['valor_total']) || (float)$data['valor_total'] <= 0) {
+            Response::error('El valor total del crédito debe ser mayor que cero', 422);
+            return;
+        }
+        try {
+            $id = $this->model->crear($data, (int)$this->session->getUserId());
+            Response::success(['id' => $id], 'Crédito creado');
+        } catch (\Throwable $e) {
+            Response::error($e->getMessage(), 422);
+        }
     }
 
     public function abonar(Request $r): void
@@ -45,7 +60,10 @@ class CreditoController
         if ($id <= 0 || $valor <= 0) Response::error('Datos inválidos', 422);
 
         try {
-            $this->model->abonar($id, $valor, $this->session->getUserId());
+            if ($this->model->obtener($id, RoleMiddleware::scopeUserId()) === null) {
+                Response::error('Crédito no encontrado', 404);
+            }
+            $this->model->abonar($id, $valor, (int)$this->session->getUserId());
             Response::success(null, 'Abono registrado');
         } catch (\Exception $e) {
             Response::error($e->getMessage(), 422);
@@ -98,6 +116,10 @@ class CreditoController
     public function abonos(Request $r): void
     {
         $id = (int)$r->param('id');
+        if ($this->model->obtener($id, RoleMiddleware::scopeUserId()) === null) {
+            Response::error('Crédito no encontrado', 404);
+            return;
+        }
         Response::success($this->model->abonos($id));
     }
 }

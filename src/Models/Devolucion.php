@@ -261,11 +261,15 @@ class Devolucion
      * Listar devoluciones con paginación
      */
     /** @return array<string, mixed> */
-    public function listar(int $page = 1, int $perPage = 25, string $search = ''): array
+    public function listar(int $page = 1, int $perPage = 25, string $search = '', ?int $idUsuario = null): array
     {
         $offset = ($page - 1) * $perPage;
         $where = 'WHERE 1=1';
         $params = [];
+        if ($idUsuario !== null) {
+            $where .= ' AND d.id_usuario = :propietario';
+            $params['propietario'] = $idUsuario;
+        }
 
         if (!empty($search)) {
             $where .= " AND (d.codigo LIKE :s1 OR f.codigo LIKE :s2 OR c.nombre LIKE :s3)";
@@ -307,16 +311,22 @@ class Devolucion
      *
      * @return array<string, mixed>|null
      */
-    public function obtenerConDetalle(int $id): ?array
+    public function obtenerConDetalle(int $id, ?int $idUsuario = null): ?array
     {
+        $where = 'WHERE d.id_devolucion = :id';
+        $params = ['id' => $id];
+        if ($idUsuario !== null) {
+            $where .= ' AND d.id_usuario = :propietario';
+            $params['propietario'] = $idUsuario;
+        }
         $dev = $this->db->fetchOne(
             "SELECT d.*, f.codigo AS factura_codigo, c.nombre AS cliente_nombre, u.nombre_usuario
              FROM vb_devoluciones d
              LEFT JOIN vb_facturas f ON d.id_factura = f.id_factura
              LEFT JOIN vb_clientes c ON d.id_cliente = c.id_cliente
              LEFT JOIN vb_usuarios u ON d.id_usuario = u.id_usuario
-             WHERE d.id_devolucion = :id",
-            ['id' => $id]
+             {$where}",
+            $params
         );
 
         if (!$dev) return null;

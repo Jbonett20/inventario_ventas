@@ -53,6 +53,7 @@ class View
     {
         // Combinar datos globales estáticos con datos locales
         $data = array_merge(self::$globalStaticData, $data);
+        $data = array_merge(self::datosUsuarioActual(), $data);
         
         // Extraer variables para la vista
         extract($data, EXTR_SKIP);
@@ -69,6 +70,47 @@ class View
         ob_start();
         require $this->getPath("layouts/{$layout}");
         return ob_get_clean();
+    }
+
+    /**
+     * Datos del usuario autenticado para el layout (sidebar) aunque el controlador no los envíe.
+     *
+     * @return array<string, mixed>
+     */
+    public static function datosUsuarioActual(): array
+    {
+        $session = Session::getInstance();
+        $userId = $session->getUserId();
+        $username = $session->get('username');
+        $userTipo = $session->getUserType();
+        $userImagen = $session->get('user_imagen');
+
+        if ($userId !== null && ($username === null || $username === '')) {
+            try {
+                $row = Database::getInstance()->fetchOne(
+                    "SELECT nombre_usuario, COALESCE(NULLIF(nombre_completo, ''), nombre_usuario) AS nombre, tipo, imagen
+                     FROM vb_usuarios WHERE id_usuario = :id",
+                    ['id' => $userId]
+                );
+                if ($row !== null) {
+                    $username = $row['nombre'] ?: $row['nombre_usuario'];
+                    if ($userTipo === null) {
+                        $userTipo = (int)$row['tipo'];
+                    }
+                    if ($userImagen === null || $userImagen === '') {
+                        $userImagen = $row['imagen'] ?: null;
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Sin base de datos disponible se conservan los datos de sesión.
+            }
+        }
+
+        return [
+            'username'   => $username,
+            'userTipo'   => $userTipo,
+            'userImagen' => $userImagen,
+        ];
     }
 
     /**

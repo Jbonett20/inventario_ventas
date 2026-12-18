@@ -6,6 +6,8 @@ use SIG\Core\Response;
 use SIG\Core\View;
 use SIG\Core\Session;
 use SIG\Core\Database;
+use SIG\Middleware\RoleMiddleware;
+use SIG\Models\TurnoCaja;
 
 /**
  * Controlador del Dashboard
@@ -37,13 +39,43 @@ class DashboardController
             'userImagen' => $this->session->get('user_imagen'),
         ];
 
-        // Según el rol, mostrar vista diferente
-        $viewName = 'dashboard/index';
         if ($this->session->getUserType() === 2) {
-            $viewName = 'inventario/index';
+            return $view->render('inventario/index', $data);
         }
+        if (RoleMiddleware::isCajero()) {
+            return $view->render('dashboard/cajero', $data + ['turno' => $this->turnoActual()]);
+        }
+        return $view->render('dashboard/index', $data);
+    }
 
-        return $view->render($viewName, $data);
+    /** @return array<string, mixed>|null */
+    private function turnoActual(): ?array
+    {
+        $turno = (new TurnoCaja())->obtenerAbierto((int)$this->session->getUserId());
+        if ($turno === null) {
+            return null;
+        }
+        $turnoCaja = new TurnoCaja();
+        $resumen = $turnoCaja->resumen((int)$turno['id_turno']);
+        $egresos = $this->db->fetchOne(
+            "SELECT COALESCE(SUM(valor), 0) AS total FROM vb_egresos WHERE id_turno = :turno",
+            ['turno' => $turno['id_turno']]
+        );
+        $resumen['egresos_total'] = (float)($egresos['total'] ?? 0);
+        $ventasTurno = $this->db->fetchOne(
+            "SELECT COUNT(*) AS cantidad, COALESCE(SUM(total), 0) AS total
+             FROM vb_facturas WHERE id_turno = :turno AND estado = 'ACTIVA'",
+            ['turno' => $turno['id_turno']]
+        );
+        $resumen['ventas_cantidad'] = (int)($ventasTurno['cantidad'] ?? 0);
+        $resumen['ventas_total'] = (float)($ventasTurno['total'] ?? 0);
+        $resumen['medios_no_efectivos'] = array_values(array_filter(
+            $resumen['medios_no_efectivos'],
+            static fn(array $medio): bool => abs((float)$medio['ventas']) > 0.009
+                || abs((float)$medio['devoluciones']) > 0.009
+                || abs((float)$medio['egresos']) > 0.009
+        ));
+        return array_merge($turno, ['resumen' => $resumen]);
     }
 
     /**
@@ -51,6 +83,26 @@ class DashboardController
      */
     public function resumen(Request $request): void
     {
+        if (RoleMiddleware::isCajero()) {
+            $turno = $this->turnoActual();
+            if ($turno === null) {
+                Response::success([
+                    'turno_abierto' => false, 'fecha' => date('Y-m-d'),
+                    'ventas_turno' => 0.0, 'facturas_turno' => 0, 'base_inicial' => 0.0,
+                    'ventas_efectivo' => 0.0, 'egresos_turno' => 0.0, 'efectivo_esperado' => 0.0,
+                ]);
+                return;
+            }
+            $r = $turno['resumen'];
+            Response::success([
+                'turno_abierto' => true, 'id_turno' => (int)$turno['id_turno'], 'fecha' => $turno['fecha'],
+                'abierto_en' => $turno['abierto_en'], 'base_inicial' => $r['base_inicial'],
+                'ventas_turno' => $r['ventas_total'], 'facturas_turno' => $r['ventas_cantidad'],
+                'ventas_efectivo' => $r['ventas_efectivo'], 'egresos_turno' => $r['egresos_total'],
+                'efectivo_esperado' => $r['efectivo_esperado'],
+            ]);
+            return;
+        }
         $hoy = date('Y-m-d');
 
         $ventasHoy = $this->db->fetchOne(
@@ -85,7 +137,13 @@ class DashboardController
         $limite = ($limite > 0 && $limite <= 20) ? $limite : 5;
 
         $facturaModel = new \SIG\Models\Factura();
-        $resultado = $facturaModel->listar(['page' => 1, 'perPage' => $limite]);
+        $scope = RoleMiddleware::scopeUserId();
+        $resultado = $facturaModel->listar([
+            'page' => 1,
+            'perPage' => $limite,
+            'id_vendedor' => $scope,
+            'fecha_ini' => $scope !== null ? date('Y-m-d') : '',
+        ]);
 
         $ventas = [];
         foreach ($resultado['data'] as $f) {

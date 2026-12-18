@@ -10,6 +10,7 @@ namespace SIG\Core;
 class Session
 {
     private static ?Session $instance = null;
+    private static ?self $testInstance = null;
     /** @var array<string, mixed> */
     private array $config;
     private bool $started = false;
@@ -24,10 +25,19 @@ class Session
      */
     public static function getInstance(): self
     {
+        if (self::$testInstance !== null) {
+            return self::$testInstance;
+        }
         if (self::$instance === null) {
             self::$instance = new self();
         }
         return self::$instance;
+    }
+
+    /** Permite usar una sesión en memoria aislada durante las pruebas. */
+    public static function useInstance(?self $session): void
+    {
+        self::$testInstance = $session;
     }
 
     /**
@@ -39,6 +49,10 @@ class Session
             return;
         }
 
+        if ($this === self::$testInstance) {
+            $this->started = true;
+            return;
+        }
         if (session_status() === PHP_SESSION_ACTIVE) {
             $this->started = true;
             return;

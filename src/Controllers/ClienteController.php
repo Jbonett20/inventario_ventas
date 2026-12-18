@@ -15,12 +15,20 @@ class ClienteController
 
     public function index(Request $request): string
     {
+        if (!\SIG\Middleware\RoleMiddleware::hasPermission('clientes.crear')) {
+            Response::error('No tienes permiso para administrar clientes.', 403);
+            return '';
+        }
         $view = new View();
         return $view->render('clientes/index', ['title' => 'Clientes']);
     }
 
     public function listar(Request $request): void
     {
+        if (!\SIG\Middleware\RoleMiddleware::hasPermission('clientes.consultar')) {
+            Response::error('No tienes permiso para consultar clientes.', 403);
+            return;
+        }
         $page    = max(1, (int)$request->get('page', 1));
         $perPage = (int)$request->get('perPage', 25);
         $perPage = $perPage > 0 ? min($perPage, 500) : 25;
@@ -30,12 +38,20 @@ class ClienteController
 
     public function search(Request $request): void
     {
+        if (!\SIG\Middleware\RoleMiddleware::hasPermission('clientes.consultar')) {
+            Response::error('No tienes permiso para consultar clientes.', 403);
+            return;
+        }
         $q = $request->get('q', '');
         Response::success($this->model->buscar($q));
     }
 
     public function obtener(Request $request): void
     {
+        if (!\SIG\Middleware\RoleMiddleware::hasPermission('clientes.consultar')) {
+            Response::error('No tienes permiso para consultar clientes.', 403);
+            return;
+        }
         $id = (int)$request->param('id');
         $c = $this->model->obtenerPorId($id);
         if (!$c) { Response::error('Cliente no encontrado', 404); }
@@ -44,6 +60,10 @@ class ClienteController
 
     public function store(Request $request): void
     {
+        if (!\SIG\Middleware\RoleMiddleware::hasPermission('clientes.crear')) {
+            Response::error('No tienes permiso para administrar clientes.', 403);
+            return;
+        }
         $data = $request->json() ?: $request->all();
         $id   = (int)($data['id_cliente'] ?? 0);
 
@@ -77,6 +97,10 @@ class ClienteController
 
     public function delete(Request $request): void
     {
+        if (!\SIG\Middleware\RoleMiddleware::hasPermission('clientes.editar')) {
+            Response::error('No tienes permiso para administrar clientes.', 403);
+            return;
+        }
         $id = (int)($request->json()['id_cliente'] ?? 0);
         if ($id <= 0) { Response::error('ID inválido'); }
         $this->model->eliminar($id);

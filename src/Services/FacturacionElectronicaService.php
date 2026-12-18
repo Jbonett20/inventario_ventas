@@ -280,7 +280,7 @@ class FacturacionElectronicaService
         // Guardar CUFE en la factura
         if ($cufe) {
             $this->db->executeAffected(
-                "UPDATE vb_facturas SET cufe = :cufe, qr = :qr WHERE id_factura = :id",
+                "UPDATE vb_facturas SET cufe = :cufe, qr = :qr WHERE id_factura = :id AND cufe IS NULL",
                 ['cufe' => $cufe, 'qr' => $qr, 'id' => $idFactura]
             );
         }

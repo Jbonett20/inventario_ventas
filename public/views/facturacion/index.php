@@ -1,3 +1,18 @@
+<?php
+$turnoEstado = $turnoEstado ?? ['estado' => $turnoAbierto ? 'ACTIVO' : 'SIN_TURNO', 'mensaje' => $turnoAbierto ? '' : 'No tienes turno activo para este día.'];
+$estadoTurno = $turnoEstado['estado'];
+$turnosHoy = $turnosHoy ?? [];
+$puedeOperar = $estadoTurno === 'ACTIVO';
+?>
+<style>
+.turno-bloqueo { position: relative; }
+.turno-bloqueo .turno-capa { position: absolute; inset: 0; z-index: 20; background: rgba(255,255,255,.78); backdrop-filter: blur(2px); border-radius: 12px; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.turno-bloqueo .turno-capa-card { max-width: 430px; width: 100%; background: #fff; border: 1px solid #f1c40f; border-radius: 14px; box-shadow: 0 12px 34px rgba(0,0,0,.14); padding: 24px; text-align: center; }
+.turno-bloqueo .turno-capa-card .icono { width: 62px; height: 62px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; font-size: 26px; }
+.turno-bloqueo .turno-capa-card .icono.pausa { background: #fff3cd; color: #b8860b; }
+.turno-bloqueo .turno-capa-card .icono.sin-turno { background: #fde2e1; color: #c0392b; }
+</style>
+
 <div class="row">
     <div class="col-12">
         <div class="d-flex align-items-center justify-content-between mb-4">
@@ -6,17 +21,18 @@
                 <p class="text-muted mb-0">Punto de venta - Crear factura</p>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <?php if ($turnoAbierto): ?>
+                <?php if ($turnoAbierto && $estadoTurno === 'ACTIVO'): ?>
                 <span class="badge bg-success bg-opacity-10 text-success p-2 px-3 rounded-pill">
                     <i class="fas fa-cash-register me-1"></i>
-                    Turno #<?= (int)$turnoAbierto['id_turno'] ?> A· Base: $<?= number_format((float)$turnoAbierto['base_inicial'], 0, ',', '.') ?>
+                    Turno #<?= (int)$turnoAbierto['id_turno'] ?> · Base: $<?= number_format((float)$turnoAbierto['base_inicial'], 0, ',', '.') ?>
                 </span>
                 <button class="btn btn-outline-danger btn-sm" type="button" onclick="mostrarModalCerrarTurno()">
                     <i class="fas fa-lock me-1"></i>Cerrar turno
                 </button>
-                <?php else: ?>
-                <span class="badge bg-warning bg-opacity-10 text-warning p-2 px-3 rounded-pill" id="badgeSinTurno">
-                    <i class="fas fa-exclamation-triangle me-1"></i>Sin turno abierto
+                <?php elseif ($turnoAbierto && $estadoTurno === 'PAUSADO'): ?>
+                <span class="badge bg-warning bg-opacity-10 text-warning p-2 px-3 rounded-pill">
+                    <i class="fas fa-pause-circle me-1"></i>
+                    Turno #<?= (int)$turnoAbierto['id_turno'] ?> EN PAUSA
                 </span>
                 <?php endif; ?>
                 <span class="badge bg-primary bg-opacity-10 text-primary p-2 px-3 rounded-pill me-2">
@@ -27,6 +43,37 @@
         </div>
     </div>
 </div>
+
+<div class="alert alert-warning py-2 d-flex justify-content-between align-items-center gap-2">
+    <span><i class="fas fa-cash-register me-1"></i>Efectivo esperado en tu turno: <strong id="efectivoTurnoPos">$0</strong></span>
+    <a href="<?= $basePath ?>/balance-diario" class="btn btn-sm btn-outline-dark">Mi balance diario</a>
+</div>
+
+<?php if (!$puedeOperar): ?>
+<div class="turno-bloqueo">
+    <div class="turno-capa">
+        <div class="turno-capa-card">
+            <?php if ($estadoTurno === 'PAUSADO'): ?>
+                <div class="icono pausa"><i class="fas fa-pause-circle"></i></div>
+                <h5 class="fw-bold mb-2">Tu turno está en pausa</h5>
+                <p class="text-muted mb-3">No puedes facturar mientras el turno esté pausado. Solicita al administrador que reanude tu turno.</p>
+                <div class="alert alert-light border py-2 mb-0 small">
+                    <i class="fas fa-info-circle me-1 text-primary"></i>
+                    El administrador reanuda tu turno desde <strong>Configuración de Turnos</strong>.
+                </div>
+            <?php else: ?>
+                <div class="icono sin-turno"><i class="fas fa-ban"></i></div>
+                <h5 class="fw-bold mb-2">No tienes turno activo para este día</h5>
+                <p class="text-muted mb-3">No puedes facturar ni realizar operaciones de caja hasta que el administrador abra tu turno con su base diaria.</p>
+                <div class="alert alert-light border py-2 mb-0 small">
+                    <i class="fas fa-info-circle me-1 text-primary"></i>
+                    Solicita al administrador que abra tu turno desde <strong>Configuración de Turnos</strong>.
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <div class="row g-3">
     <!-- COLUMNA IZQUIERDA: Productos y bÃºsqueda -->
@@ -167,6 +214,7 @@
         </div>
 
         <!-- Vendedor -->
+        <?php if (!\SIG\Middleware\RoleMiddleware::isCajero()): ?>
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-body">
                 <div class="d-flex align-items-center justify-content-between mb-2">
@@ -211,6 +259,7 @@
                 </div>
             </div>
         </div>
+        <?php endif; ?>
 
         <!-- Totales -->
         <div class="card border-0 shadow-sm mb-3">
@@ -232,7 +281,7 @@
                     <span class="fw-bold fs-5">TOTAL</span>
                     <span class="fw-bold fs-5 text-primary" id="lblTotal">$0</span>
                 </div>
-                <?php if ($isAdmin): ?>
+                <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.ver_ganancia')): ?>
                 <div class="d-flex justify-content-between mt-1">
                     <span class="text-muted small">Ganancia</span>
                     <span class="text-success small fw-bold" id="lblGanancia">$0</span>
@@ -303,8 +352,8 @@
                     <span class="fw-bold fs-5 text-danger" id="lblFalta">$0</span>
                 </div>
 
-                <!-- Descuento (solo admin) -->
-                <?php if ($isAdmin): ?>
+                <!-- Descuento (permiso independiente) -->
+                <?php if ($puedeDescuento ?? false): ?>
                 <div class="mb-2">
                     <a href="#" class="small text-decoration-none" onclick="toggleDescuento();return false;">
                         <i class="fas fa-tag me-1"></i>Agregar descuento
@@ -332,74 +381,12 @@
         </div>
     </div>
 </div>
-
-<!-- Modal para abrir un turno -->
-<?php if (!$turnoAbierto): ?>
-<div class="modal fade" id="modalAbrirTurno" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
-    <div class="modal-dialog modal-sm modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header bg-warning bg-opacity-10">
-                <h5 class="modal-title fw-bold"><i class="fas fa-cash-register me-2"></i>Abrir turno de caja</h5>
-            </div>
-            <div class="modal-body">
-                <p class="mb-3">Registra la base inicial para este turno:</p>
-                <div class="input-group input-group-lg">
-                    <span class="input-group-text">$</span>
-                    <input type="number" class="form-control" id="inputBaseInicial" min="0" step="0.01" value="0" autofocus>
-                </div>
-                <small class="text-muted">Cada apertura queda registrada por separado, incluso si hay varios turnos en el dí­a.</small>
-            </div>
-            <div class="modal-footer">
-                <button class="btn btn-primary w-100" onclick="abrirTurno()">
-                    <i class="fas fa-check me-1"></i>Abrir turno
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-<script>
-function abrirTurno() {
-    var base = Number($('#inputBaseInicial').val());
-    if (!Number.isFinite(base) || base < 0) {
-        PNotify.error({ text: 'Ingresa una base inicial válida' });
-        return;
-    }
-
-    $.ajax({
-        url: BASE_URL+'/facturacion/turno/abrir',
-        method: 'POST',
-        contentType: 'application/json',
-        data: JSON.stringify({ base_inicial: base }),
-        success: function(r) {
-            if (r.success) {
-                window.location.reload();
-            } else {
-                PNotify.error({ text: r.message });
-            }
-        },
-        error: function(xhr) {
-            PNotify.error({
-                text: xhr.responseJSON && xhr.responseJSON.message
-                    ? xhr.responseJSON.message
-                    : 'No se pudo abrir el turno de caja'
-            });
-        }
-    });
-}
-
-$(function() {
-    $('#modalAbrirTurno').modal('show');
-});
-</script>
-<?php endif; ?>
-
 <?php if ($turnoAbierto): ?>
-<div class="modal fade" id="modalCerrarTurno" tabindex="-1">
+<div class="modal fade" id="modalCerrarTurno" tabindex="-1" data-bs-backdrop="static">
     <div class="modal-dialog modal-sm modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header bg-danger bg-opacity-10">
                 <h5 class="modal-title fw-bold"><i class="fas fa-lock me-2"></i>Cerrar turno #<?= (int)$turnoAbierto['id_turno'] ?></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
             <div class="modal-body">
                 <div id="resumenTurnoCaja" class="mb-3">
@@ -424,18 +411,27 @@ $(function() {
     </div>
 </div>
 <div class="modal fade" id="modalTurnoCerrado" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-success bg-opacity-10">
                 <h5 class="modal-title fw-bold"><i class="fas fa-check-circle me-2 text-success"></i>Turno cerrado</h5>
             </div>
             <div class="modal-body">
                 <div id="resumenCierreFinal" class="mb-3"></div>
-                <p class="mb-0">Puedes imprimir el comprobante del cierre antes de volver al punto de venta.</p>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="fw-bold mb-0"><i class="fas fa-receipt me-1 text-primary"></i>Comprobante de cierre</h6>
+                    <small class="text-muted">Así como una factura, puedes imprimirlo o descargarlo</small>
+                </div>
+                <div id="vistaComprobanteCierre" class="border rounded bg-light p-2" style="max-height:420px;overflow:auto;">
+                    <div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-1"></i>Generando comprobante...</div>
+                </div>
             </div>
             <div class="modal-footer">
-                <a class="btn btn-outline-primary" id="linkComprobanteTurno" href="#" target="_blank" rel="noopener">
+                <button class="btn btn-primary" type="button" onclick="imprimirComprobanteTurno()">
                     <i class="fas fa-print me-1"></i>Imprimir comprobante
+                </button>
+                <a class="btn btn-outline-primary" id="linkComprobanteTurno" href="#" target="_blank" rel="noopener">
+                    <i class="fas fa-file-pdf me-1"></i>Ver / descargar PDF
                 </a>
                 <button class="btn btn-success" type="button" onclick="window.location.reload()">
                     Volver al punto de venta
@@ -444,8 +440,37 @@ $(function() {
         </div>
     </div>
 </div>
+
+<?php endif; ?>
 <script>
 var resumenTurnoActual = null;
+var idTurnoComprobante = 0;
+
+function cargarComprobanteCierre(idTurno) {
+    idTurnoComprobante = idTurno;
+    var $cont = $('#vistaComprobanteCierre');
+    if (!$cont.length) return;
+    $cont.html('<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-1"></i>Generando comprobante...</div>');
+    $.get(BASE_URL + '/facturacion/turno/' + encodeURIComponent(idTurno) + '/comprobante')
+        .done(function(html) {
+            $cont.html(html);
+        })
+        .fail(function(xhr) {
+            $cont.html('<div class="alert alert-danger mb-0">' + escHtml2((xhr.responseJSON && xhr.responseJSON.message) || 'No se pudo cargar el comprobante.') + '</div>');
+        });
+}
+
+function imprimirComprobanteTurno() {
+    if (!idTurnoComprobante) {
+        PNotify.error({ text: 'No hay un turno cerrado para imprimir.' });
+        return;
+    }
+    window.open(
+        BASE_URL + '/facturacion/turno/' + encodeURIComponent(idTurnoComprobante) + '/imprimir',
+        '_blank',
+        'noopener'
+    );
+}
 
 function mostrarModalCerrarTurno() {
     if (carrito.length > 0) {
@@ -527,8 +552,10 @@ function actualizarDiferenciaTurno() {
         .text(texto);
 }
 
-$('#modalCerrarTurno').on('shown.bs.modal', cargarResumenTurno);
-$('#inputEfectivoContado').on('input', actualizarDiferenciaTurno);
+if ($('#modalCerrarTurno').length) {
+    $('#modalCerrarTurno').on('shown.bs.modal', cargarResumenTurno);
+    $('#inputEfectivoContado').on('input', actualizarDiferenciaTurno);
+}
 
 function cerrarTurno() {
     var efectivoContado = Number($('#inputEfectivoContado').val());
@@ -546,7 +573,7 @@ function cerrarTurno() {
         method: 'POST',
         contentType: 'application/json',
         data: JSON.stringify({
-            id_turno: <?= (int)$turnoAbierto['id_turno'] ?>,
+            id_turno: <?= (int)($turnoAbierto['id_turno'] ?? 0) ?>,
             efectivo_contado: efectivoContado
         }),
         success: function(r) {
@@ -562,10 +589,18 @@ function cerrarTurno() {
                 );
                 $('#linkComprobanteTurno').attr(
                     'href',
-                    BASE_URL + '/facturacion/turno/' + encodeURIComponent(r.data.id_turno) + '/imprimir'
+                    BASE_URL + '/facturacion/turno/' + encodeURIComponent(r.data.id_turno) + '/pdf'
                 );
+                $('#efectivoTurnoPos').text('$' + formatoNumero(r.data.efectivo_esperado));
                 $('#modalCerrarTurno').modal('hide');
+                cargarComprobanteCierre(r.data.id_turno);
                 $('#modalTurnoCerrado').modal({ backdrop: 'static', keyboard: false });
+                // Abrir el recibo contable del turno en una pestaña nueva, como una factura.
+                window.open(
+                    BASE_URL + '/facturacion/turno/' + encodeURIComponent(r.data.id_turno) + '/comprobante',
+                    '_blank',
+                    'noopener'
+                );
             } else {
                 PNotify.error({ text: r.message });
             }
@@ -579,8 +614,8 @@ function cerrarTurno() {
         }
     });
 }
+
 </script>
-<?php endif; ?>
 
 <script>
 let carrito = [];
@@ -937,6 +972,10 @@ $('#filtroProdPos').on('keyup', function() {
 
 // ===== AGREGAR AL CARRITO =====
 function agregarAlCarrito(id, nombre, codigo, precio, iva, fraccion, valorUnd, stockDisponible, tipoVenta, unidadMedida, cantidadPorUnidad, valorIntermedio, nombreIntermedio, unidadesPorIntermedio, unidadesIntermedias, unidadCerrada) {
+    if (!<?= $puedeOperar ? 'true' : 'false' ?>) {
+        PNotify.error({ text: '<?= $estadoTurno === 'PAUSADO' ? 'Tu turno está en pausa. Reanúdalo para poder facturar.' : 'No tienes turno activo para este día. No puedes realizar ninguna operación en facturación hasta que el administrador te asigne un turno activo.' ?>' });
+        return;
+    }
     stockDisponible = parseInt(stockDisponible, 10) || 0;
     tipoVenta = tipoVenta || 'UNIDAD';
     unidadMedida = unidadMedida || '';
@@ -1092,8 +1131,8 @@ function actualizarCarrito() {
     } else {
         $('#filaVacia').hide();
         $('#itemsCount').text(carrito.length);
-        $('#btnFacturar').prop('disabled', false);
-        $('#btnFacturarFE').prop('disabled', false);
+        $('#btnFacturar').prop('disabled', !<?= $puedeOperar ? 'true' : 'false' ?>);
+        $('#btnFacturarFE').prop('disabled', !<?= $puedeOperar ? 'true' : 'false' ?>);
 
         $.each(carrito, function(i, p) {
             var esDecimal = p.tipo_venta === 'FRACCION_DECIMAL';
@@ -1262,7 +1301,7 @@ function actualizarCarrito() {
     $('#thColIntermedia').toggleClass('d-none', !hayPastillas);
     $('#thColUnidades').toggleClass('d-none', !haySueltas && !hayPastillas);
 
-    var descuento = parseFloat($('#descuentoValor').val()) || 0;
+    var descuento = <?= ($puedeDescuento ?? false) ? 'true' : 'false' ?> ? (parseFloat($('#descuentoValor').val()) || 0) : 0;
     var totalFinal = total - descuento;
     
     $('#lblSubtotal').text('$' + formatoNumero(subtotal));
@@ -1709,6 +1748,10 @@ $(document).on('keyup', '#descuentoValor', function() { actualizarCarrito(); });
 
 // ===== FACTURAR =====
 function facturar(tipo) {
+    if (!<?= $puedeOperar ? 'true' : 'false' ?>) {
+        PNotify.error({ text: '<?= $estadoTurno === 'PAUSADO' ? 'Tu turno está en pausa. Reanúdalo para poder facturar.' : 'No tienes turno activo para este día. No puedes realizar ninguna operación en facturación hasta que el administrador te asigne un turno activo.' ?>' });
+        return;
+    }
     if (carrito.length === 0) { PNotify.error({ text: 'Carrito vacío' }); return; }
 
     // Validar stock de todos los productos antes de enviar
@@ -1770,7 +1813,7 @@ function facturar(tipo) {
     // El descuento se toma de lo que queda por cobrar; si ya se registraron
     // pagos por el total sin descuento, se ajusta el último pago para que
     // el cliente no pague de más (y la ganancia no quede inflada).
-    var descuentoVenta = parseFloat($('#descuentoValor').val()) || 0;
+    var descuentoVenta = <?= ($puedeDescuento ?? false) ? 'true' : 'false' ?> ? (parseFloat($('#descuentoValor').val()) || 0) : 0;
     if (descuentoVenta > 0) {
         var sumaPagos = totalPagado();
         if (sumaPagos > totalPagar + 0.009) {
@@ -1813,13 +1856,14 @@ function facturar(tipo) {
             if (r.success) {
                 var idFactura = r.data.id_factura;
                 PNotify.success({ text: 'Factura #' + r.data.codigo + ' creada' });
+                $('#descuentoValor').val(0);
 
                 // Si es FE, enviar a DIAN
                 if (tipo === 'ELECTRONICA' && r.data.fe_pendiente) {
                     enviarFE(idFactura, r.data.codigo);
                 } else {
-                    // Abrir PDF
-                    window.open(BASE_URL+'/facturacion/pdf/' + idFactura, '_blank');
+                    // El primer comprobante es el original; las consultas posteriores generan copias.
+                    window.open(r.data.comprobante_original || (BASE_URL+'/facturacion/original/' + idFactura), '_blank');
                 }
 
                 // Limpiar carrito y recargar productos
@@ -1863,7 +1907,7 @@ function enviarFE(idFactura, codigo) {
                 var params = '?factura=' + idFactura;
                 if (r.data?.cufe) params += '&cufe=' + encodeURIComponent(r.data.cufe);
                 if (r.data?.qr) params += '&qr=' + encodeURIComponent(r.data.qr);
-                window.open(BASE_URL+'/facturacion/pdf/' + idFactura, '_blank');
+                window.open(r.data?.comprobante_original || (BASE_URL+'/facturacion/original/' + idFactura), '_blank');
             } else {
                 PNotify.error({ 
                     text: 'âŒ ' + (r.message || 'Error al emitir factura Electrónica'),
@@ -1898,6 +1942,11 @@ function recargarVista() {
 $(function() {
     cargarProductosPos();
     $('#buscarProducto').focus();
+    $.getJSON(BASE_URL + '/api/dashboard/resumen').done(function(r) {
+        if (r.success && r.data && r.data.turno_abierto) {
+            $('#efectivoTurnoPos').text('$' + formatoNumero(r.data.efectivo_esperado));
+        }
+    });
 });
 
 // Evitar submit con Enter en el input de bÃºsqueda que agregue producto

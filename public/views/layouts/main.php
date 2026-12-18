@@ -353,10 +353,11 @@
                  alt="Avatar" class="avatar" 
                  onerror="this.src='https://ui-avatars.com/api/?name=<?= urlencode($username ?? 'U') ?>&background=8e24aa&color=fff'">
             <div class="user-info">
-                <div class="name"><?= \SIG\Core\View::esc($username ?? 'Usuario') ?></div>
+                <div class="name"><?= \SIG\Core\View::esc($username ?? \SIG\Core\Session::getInstance()->get('username') ?? 'Usuario') ?></div>
                 <div class="role">
                     <?php
                     $roles = [0 => 'Administrador', 1 => 'Cajero', 2 => 'Inventario', 3 => 'Superadministrador'];
+                    if ($userTipo === null) { $userTipo = \SIG\Core\Session::getInstance()->getUserType(); }
                     echo $roles[$userTipo ?? 99] ?? 'Desconocido';
                     ?>
                 </div>
@@ -383,6 +384,8 @@
                     <span class="nav-text">Facturación</span>
                 </a>
             </li>
+            <?php endif; ?>
+            <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.historial')): ?>
             <li class="nav-item">
                 <a href="<?= $basePath ?>/facturacion/historial" class="nav-link">
                     <i class="fas fa-file-invoice"></i>
@@ -418,8 +421,10 @@
             </li>
             <?php endif; ?>
 
+            <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('inventario.ver') || \SIG\Middleware\RoleMiddleware::hasPermission('inventario.ingresar') || \SIG\Middleware\RoleMiddleware::hasPermission('productos.crear') || \SIG\Middleware\RoleMiddleware::hasPermission('proveedores.gestion') || \SIG\Middleware\RoleMiddleware::hasPermission('vendedores.gestion') || \SIG\Middleware\RoleMiddleware::hasPermission('catalogos.gestion')): ?>
             <li class="nav-divider"></li>
             <li class="nav-section-title">INVENTARIO</li>
+            <?php endif; ?>
 
             <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('inventario.ver')): ?>
             <li class="nav-item">
@@ -475,8 +480,19 @@
             </li>
             <?php endif; ?>
 
+            <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('configuracion.ver') || \SIG\Middleware\RoleMiddleware::hasPermission('egresos.gestion') || \SIG\Middleware\RoleMiddleware::hasPermission('reportes.ver')): ?>
             <li class="nav-divider"></li>
             <li class="nav-section-title">ADMINISTRACIÓN</li>
+            <?php endif; ?>
+
+            <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('turnos.configurar')): ?>
+            <li class="nav-item">
+                <a href="<?= $basePath ?>/turnos/configuracion" class="nav-link">
+                    <i class="fas fa-clock"></i>
+                    <span class="nav-text">Configuración de Turnos</span>
+                </a>
+            </li>
+            <?php endif; ?>
 
             <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('configuracion.ver')): ?>
             <li class="nav-item">
@@ -511,19 +527,25 @@
             </li>
             <?php endif; ?>
 
-            <li class="nav-section-title">ADMINISTRACIÓN</li>
+            <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('balance.ver') || \SIG\Middleware\RoleMiddleware::hasPermission('devoluciones.gestion')): ?>
+            <li class="nav-section-title">CAJA</li>
+            <?php endif; ?>
+            <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('balance.ver')): ?>
             <li class="nav-item">
                 <a href="<?= $basePath ?>/balance-diario" class="nav-link">
                     <i class="fas fa-balance-scale"></i>
                     <span class="nav-text">Balance Diario</span>
                 </a>
             </li>
+            <?php endif; ?>
+            <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('devoluciones.gestion')): ?>
             <li class="nav-item">
                 <a href="<?= $basePath ?>/devoluciones" class="nav-link">
                     <i class="fas fa-undo-alt"></i>
                     <span class="nav-text">Devoluciones</span>
                 </a>
             </li>
+            <?php endif; ?>
         </ul>
     </aside>
 

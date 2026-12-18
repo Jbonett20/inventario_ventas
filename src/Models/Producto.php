@@ -587,19 +587,40 @@ class Producto
             ['id' => $id]
         ) ?: [];
 
+        if (!empty($data['solo_inventario']) && !empty($antes)) {
+            $data['tipo_venta'] = $antes['tipo_venta'] ?? 'UNIDAD';
+            $data['unidad_cerrada'] = $antes['unidad_cerrada'] ?? 1;
+            $data['fraccion'] = $antes['fraccion'] ?? 0;
+            $data['unidades_intermedias'] = $antes['unidades_intermedias'] ?? 0;
+            $data['unidades_por_intermedio'] = $antes['unidades_por_intermedio'] ?? 1;
+            $data['nombre_intermedio'] = $antes['nombre_intermedio'] ?? null;
+            $data['valor_intermedio'] = $antes['valor_intermedio'] ?? 0;
+            $data['unidad_medida'] = $antes['unidad_medida'] ?? '';
+            $data['cantidad_por_unidad'] = $antes['cantidad_por_unidad'] ?? 1;
+        }
+
         $data = $this->normalizarEquivalencia($data, $antes);
         $data['presentacion'] = $this->generarPresentacion($data);
 
-        $compra = (array_key_exists('valor_compra', $data) && $data['valor_compra'] !== '' && $data['valor_compra'] !== null)
-            ? (float)$data['valor_compra'] : (float)($antes['valor_compra'] ?? 0);
-        $venta = (array_key_exists('valor_venta', $data) && $data['valor_venta'] !== '' && $data['valor_venta'] !== null)
-            ? (float)$data['valor_venta'] : (float)($antes['valor_venta'] ?? 0);
-        $unidad = (array_key_exists('valor_unidad', $data) && $data['valor_unidad'] !== '' && $data['valor_unidad'] !== null)
-            ? (float)$data['valor_unidad'] : (float)($antes['valor_unidad'] ?? 0);
+        $soloInventario = !empty($data['solo_inventario']);
+        $compra = $soloInventario
+            ? (float)($antes['valor_compra'] ?? 0)
+            : ((array_key_exists('valor_compra', $data) && $data['valor_compra'] !== '' && $data['valor_compra'] !== null)
+                ? (float)$data['valor_compra'] : (float)($antes['valor_compra'] ?? 0));
+        $venta = $soloInventario
+            ? (float)($antes['valor_venta'] ?? 0)
+            : ((array_key_exists('valor_venta', $data) && $data['valor_venta'] !== '' && $data['valor_venta'] !== null)
+                ? (float)$data['valor_venta'] : (float)($antes['valor_venta'] ?? 0));
+        $unidad = $soloInventario
+            ? (float)($antes['valor_unidad'] ?? 0)
+            : ((array_key_exists('valor_unidad', $data) && $data['valor_unidad'] !== '' && $data['valor_unidad'] !== null)
+                ? (float)$data['valor_unidad'] : (float)($antes['valor_unidad'] ?? 0));
 
-        $tope = (array_key_exists('precio_maximo_regulado', $data) && $data['precio_maximo_regulado'] !== '' && $data['precio_maximo_regulado'] !== null)
-            ? (float)$data['precio_maximo_regulado']
-            : ($antes['precio_maximo_regulado'] ?? null);
+        $tope = $soloInventario
+            ? ($antes['precio_maximo_regulado'] ?? null)
+            : ((array_key_exists('precio_maximo_regulado', $data) && $data['precio_maximo_regulado'] !== '' && $data['precio_maximo_regulado'] !== null)
+                ? (float)$data['precio_maximo_regulado']
+                : ($antes['precio_maximo_regulado'] ?? null));
 
         $sql = "UPDATE vb_productos SET 
                     codigo_barras_1 = :barras1,
@@ -644,12 +665,12 @@ class Producto
             'categoria'          => ($data['id_categoria'] ?? null) ?: null,
             'iva'                => ($data['id_iva'] ?? null) ?: null,
             'seccion'            => ($data['id_seccion'] ?? null) ?: null,
-            'unidad_cerrada'     => (int)($data['unidad_cerrada'] ?? 1),
-            'fraccion'           => (int)($data['fraccion'] ?? 0),
-            'unidades_intermedias' => (int)($data['unidades_intermedias'] ?? 0),
-            'unidades_por_intermedio' => (int)($data['unidades_por_intermedio'] ?? 1),
-            'nombre_intermedio'  => $data['nombre_intermedio'] ?? null,
-            'valor_intermedio'   => (float)($data['valor_intermedio'] ?? 0),
+            'unidad_cerrada'     => $soloInventario ? (int)($antes['unidad_cerrada'] ?? 1) : (int)($data['unidad_cerrada'] ?? 1),
+            'fraccion'           => $soloInventario ? (int)($antes['fraccion'] ?? 0) : (int)($data['fraccion'] ?? 0),
+            'unidades_intermedias' => $soloInventario ? (int)($antes['unidades_intermedias'] ?? 0) : (int)($data['unidades_intermedias'] ?? 0),
+            'unidades_por_intermedio' => $soloInventario ? (int)($antes['unidades_por_intermedio'] ?? 1) : (int)($data['unidades_por_intermedio'] ?? 1),
+            'nombre_intermedio'  => $soloInventario ? ($antes['nombre_intermedio'] ?? null) : ($data['nombre_intermedio'] ?? null),
+            'valor_intermedio'   => $soloInventario ? (float)($antes['valor_intermedio'] ?? 0) : (float)($data['valor_intermedio'] ?? 0),
             'compra'             => $compra,
             'venta'              => $venta,
             'unidad'             => $unidad,
@@ -660,9 +681,9 @@ class Producto
                                         ? $this->normalizarUmbralCaducidad($data['umbral_alerta_caducidad'])
                                         : $this->normalizarUmbralCaducidad($antes['umbral_alerta_caducidad'] ?? null),
             'imagen'             => $data['imagen'] ?? '',
-            'tipo_venta'         => $data['tipo_venta'],
-            'unidad_medida'      => $data['unidad_medida'] ?? '',
-            'cantidad_por_unidad'=> (float)($data['cantidad_por_unidad'] ?? 1.0000),
+            'tipo_venta'         => $soloInventario ? ($antes['tipo_venta'] ?? 'UNIDAD') : $data['tipo_venta'],
+            'unidad_medida'      => $soloInventario ? ($antes['unidad_medida'] ?? '') : ($data['unidad_medida'] ?? ''),
+            'cantidad_por_unidad'=> $soloInventario ? (float)($antes['cantidad_por_unidad'] ?? 1.0000) : (float)($data['cantidad_por_unidad'] ?? 1.0000),
             'activo'             => array_key_exists('activo', $data)
                                         ? $this->normalizarActivo($data['activo'])
                                         : (int)($antes['activo'] ?? 1),

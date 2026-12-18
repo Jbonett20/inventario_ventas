@@ -26,25 +26,31 @@ class Ingreso
     {
         $page = max(1, $page);
         $perPage = max(10, min(100, $perPage));
+        $total = $this->db->fetchOne("SELECT COUNT(*) AS total FROM vb_ingresos");
+        $totalRegistros = (int)($total['total'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalRegistros / $perPage));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
         $offset = ($page - 1) * $perPage;
+        $limitSql = (int)$perPage;
+        $offsetSql = (int)$offset;
         $data = $this->db->select(
-            "SELECT i.*, p.codigo, p.descripcion, p.presentacion, u.nombre_usuario
+            "SELECT i.*, p.codigo, p.descripcion, p.presentacion, p.unidad_cerrada,
+                    p.unidades_intermedias, p.unidades_por_intermedio, p.nombre_intermedio, u.nombre_usuario
              FROM vb_ingresos i
              JOIN vb_productos p ON i.id_producto = p.id_producto
              LEFT JOIN vb_usuarios u ON i.id_usuario = u.id_usuario
              ORDER BY i.fecha DESC, i.created_at DESC
-             LIMIT :limit OFFSET :offset",
-            ['limit' => $perPage, 'offset' => $offset]
+             LIMIT {$limitSql} OFFSET {$offsetSql}"
         );
-
-        $total = $this->db->fetchOne("SELECT COUNT(*) AS total FROM vb_ingresos");
 
         return [
             'data'       => $data,
-            'total'      => (int)($total['total'] ?? 0),
+            'total'      => $totalRegistros,
             'page'       => $page,
             'perPage'    => $perPage,
-            'totalPages' => ceil(($total['total'] ?? 0) / $perPage),
+            'totalPages' => $totalPages,
         ];
     }
 
@@ -660,6 +666,131 @@ class Ingreso
         }
 
         return $id;
+    }
+
+    /**
+     * Ajuste de inventario por el administrador: suma stock y registra el ingreso
+     * sin recalcular el costo ni el precio de venta del producto.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public function crearAjusteInventario(array $data, int $idUsuario): array
+    {
+        $idProducto = (int)($data['id_producto'] ?? 0);
+        $cantUnd = (int)($data['cantidad_unidad'] ?? 0);
+        $cantFrac = (int)($data['cantidad_fraccion'] ?? 0);
+        $tipoCant = strtoupper(trim((string)($data['tipo_cantidad'] ?? 'UNIDAD')));
+        $observacion = trim((string)($data['observacion'] ?? ''));
+
+        if ($idProducto <= 0) {
+            throw new \InvalidArgumentException('Selecciona un producto válido.');
+        }
+        if ($cantUnd < 0 || $cantFrac < 0 || ($cantUnd + $cantFrac) <= 0) {
+            throw new \InvalidArgumentException('Ingresa una cantidad mayor que cero.');
+        }
+        if ($observacion === '') {
+            throw new \InvalidArgumentException('La observación es obligatoria para este ajuste de inventario.');
+        }
+
+        $prod = $this->db->fetchOne(
+            "SELECT p.id_producto, p.descripcion, p.unidad_cerrada, p.unidades_intermedias, p.unidades_por_intermedio,
+                    p.nombre_intermedio, p.fraccion, p.valor_compra, p.valor_venta, p.valor_unidad,
+                    COALESCE(inv.unidad, 0) AS stock_unidad
+             FROM vb_productos p
+             LEFT JOIN vb_inventario inv ON inv.id_producto = p.id_producto
+             WHERE p.id_producto = :id AND p.activo = 1",
+            ['id' => $idProducto]
+        );
+        if (!$prod) {
+            throw new \RuntimeException('El producto no existe o está inactivo.');
+        }
+
+        $porCaja = max(1, (int)($prod['unidad_cerrada'] ?? 1));
+        $intermedios = (int)($prod['unidades_intermedias'] ?? 0);
+        $porIntermedio = max(1, (int)($prod['unidades_por_intermedio'] ?? 1));
+        if ($intermedios > 0) {
+            $porCaja = $intermedios * $porIntermedio;
+        }
+        $nombreIntermedio = trim((string)($prod['nombre_intermedio'] ?? ''));
+        if ($nombreIntermedio === '') {
+            $nombreIntermedio = 'sobre';
+        }
+
+        $unidades = $cantUnd + $cantFrac;
+        $detalleCantidad = '';
+        if (in_array($tipoCant, ['CAJA', 'CAJA_UND'], true)) {
+            if ($porCaja <= 1) {
+                throw new \InvalidArgumentException('El producto no tiene configuración de cajas.');
+            }
+            $unidades = $cantUnd * $porCaja + ($tipoCant === 'CAJA_UND' ? $cantFrac : 0);
+            $detalleCantidad = $cantUnd . ' caja(s) × ' . $porCaja . ' und';
+            if ($tipoCant === 'CAJA_UND' && $cantFrac > 0) {
+                $detalleCantidad .= ' + ' . $cantFrac . ' und sueltas';
+            }
+            $detalleCantidad .= ' = ' . $unidades . ' und';
+        } elseif ($tipoCant === 'INTERMEDIO') {
+            if ($intermedios <= 0) {
+                throw new \InvalidArgumentException('El producto no tiene nivel intermedio configurado.');
+            }
+            $unidades = $cantUnd * $porIntermedio + $cantFrac;
+            $detalleCantidad = $cantUnd . ' ' . $nombreIntermedio . '(es) × ' . $porIntermedio . ' und';
+            if ($cantFrac > 0) {
+                $detalleCantidad .= ' + ' . $cantFrac . ' und sueltas';
+            }
+            $detalleCantidad .= ' = ' . $unidades . ' und';
+        } else {
+            $unidades = $cantUnd + $cantFrac;
+            $detalleCantidad = $unidades . ' und';
+        }
+
+        if ($unidades <= 0) {
+            throw new \InvalidArgumentException('La cantidad resultante debe ser mayor que cero.');
+        }
+
+        $this->asegurarInventario($idProducto);
+        $stockAntes = (int)($prod['stock_unidad'] ?? 0);
+        $textoObservacion = 'Ajuste de inventario general: ' . $observacion . ' | ' . $detalleCantidad;
+        $fecha = trim((string)($data['fecha'] ?? date('Y-m-d')));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $fecha)) {
+            $fecha = date('Y-m-d');
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $idIngreso = $this->db->insert(
+                "INSERT INTO vb_ingresos (id_producto, cantidad_unidad, cantidad_fraccion, valor_compra, tipo,
+                                          id_factura_compra, lote_id, observacion, id_usuario, fecha)
+                 VALUES (:prod, :und, :frac, :vcompra, 'MANUAL', NULL, NULL, :obs, :uid, :fecha)",
+                [
+                    'prod' => $idProducto,
+                    'und' => $unidades,
+                    'frac' => 0,
+                    'vcompra' => $prod['valor_compra'] ?? 0,
+                    'obs' => $textoObservacion,
+                    'uid' => $idUsuario,
+                    'fecha' => $fecha,
+                ]
+            );
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            if ($this->db->getConnection()->inTransaction()) {
+                $this->db->rollback();
+            }
+            throw $e;
+        }
+
+        return [
+            'id_ingreso' => $idIngreso,
+            'id_producto' => $idProducto,
+            'unidades' => $unidades,
+            'stock_anterior' => $stockAntes,
+            'stock_nuevo' => $stockAntes + $unidades,
+            'observacion' => $textoObservacion,
+            'detalle_cantidad' => $detalleCantidad,
+            'precio_compra' => (float)($prod['valor_compra'] ?? 0),
+            'precio_venta' => (float)($prod['valor_venta'] ?? 0),
+        ];
     }
 
     /**
@@ -1485,6 +1616,7 @@ class Ingreso
     {
         return $this->db->fetchOne(
             "SELECT i.*, p.codigo, p.descripcion, p.presentacion, p.unidad_cerrada,
+                    p.unidades_intermedias, p.unidades_por_intermedio, p.nombre_intermedio,
                     p.valor_compra, p.valor_venta, p.valor_unidad,
                     u.nombre_usuario,
                     f.nombre_factura
@@ -1579,6 +1711,9 @@ class Ingreso
         }
         if ($ing['tipo'] === 'FACTURA_COMPRA') {
             throw new \RuntimeException('Este ingreso viene de una factura de compra: corríjalo desde la factura.');
+        }
+        if (str_starts_with((string)($ing['observacion'] ?? ''), 'Ajuste de inventario general:')) {
+            throw new \RuntimeException('Este ingreso corresponde a un ajuste de inventario general y no se edita desde aquí.');
         }
 
         $cantUnidadNueva = max(0, (int)($data['cantidad_unidad'] ?? 0));
@@ -1714,6 +1849,9 @@ class Ingreso
         }
         if ($ing['tipo'] === 'FACTURA_COMPRA') {
             throw new \RuntimeException('Este ingreso viene de una factura de compra: elimine la factura completa.');
+        }
+        if (str_starts_with((string)($ing['observacion'] ?? ''), 'Ajuste de inventario general:')) {
+            throw new \RuntimeException('Este ingreso corresponde a un ajuste de inventario general y no se elimina desde aquí.');
         }
 
         $idProducto = (int)$ing['id_producto'];

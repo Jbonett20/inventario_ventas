@@ -2,6 +2,7 @@
 namespace SIG\Models;
 
 use SIG\Core\Database;
+use DateTimeImmutable;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
@@ -18,10 +19,14 @@ class Egreso
      *
      * @return array<string, mixed>
      */
-    public function listar(int $page = 1, int $perPage = 25, string $mes = '', string $desde = '', string $hasta = ''): array
+    public function listar(int $page = 1, int $perPage = 25, string $mes = '', string $desde = '', string $hasta = '', ?int $idUsuario = null): array
     {
         $offset = ($page - 1) * $perPage;
         $where = 'WHERE 1=1'; $params = [];
+        if ($idUsuario !== null) {
+            $where .= ' AND e.id_usuario = :propietario';
+            $params['propietario'] = $idUsuario;
+        }
 
         if ($mes !== '') {
             $where .= " AND e.mes = :mes";
@@ -44,8 +49,8 @@ class Egreso
              {$where} ORDER BY e.fecha DESC, e.id_egreso DESC LIMIT :lim OFFSET :off",
             array_merge($params, ['lim' => $perPage, 'off' => $offset])
         );
-        $total = $this->db->fetchOne("SELECT COUNT(*) AS total FROM vb_egresos e {$where}", $params);
-        $suma = $this->db->fetchOne("SELECT COALESCE(SUM(e.valor),0) AS total FROM vb_egresos e {$where}", $params);
+        $total = $this->db->fetchOne("SELECT COUNT(*) AS total FROM vb_egresos e JOIN vb_tipos_egreso t ON e.id_tipo_egreso = t.id_tipo_egreso {$where}", $params);
+        $suma = $this->db->fetchOne("SELECT COALESCE(SUM(e.valor),0) AS total FROM vb_egresos e JOIN vb_tipos_egreso t ON e.id_tipo_egreso = t.id_tipo_egreso {$where}", $params);
 
         return ['data' => $data, 'total' => (int)($total['total'] ?? 0), 'page' => $page,
                 'totalPages' => ceil(($total['total'] ?? 0) / $perPage), 'suma' => (float)($suma['total'] ?? 0)];
@@ -66,20 +71,23 @@ class Egreso
             throw new InvalidArgumentException('El método de pago del egreso no es válido.');
         }
 
-        $fecha = (string)($d['fecha'] ?? date('Y-m-d'));
-        $timestamp = strtotime($fecha);
-        if ($timestamp === false) {
+        $fechaTexto = (string)($d['fecha'] ?? date('Y-m-d'));
+        $fechaValida = DateTimeImmutable::createFromFormat('!Y-m-d', $fechaTexto);
+        if ($fechaValida === false || $fechaValida->format('Y-m-d') !== $fechaTexto) {
             throw new InvalidArgumentException('La fecha del egreso no es válida.');
         }
+        $fecha = $fechaValida->format('Y-m-d');
 
         $this->db->beginTransaction();
         try {
-            $idTurno = null;
-            if ($metodoPago === 'EFECTIVO') {
-                $idTurno = (new TurnoCaja())->bloquearTurnoAbierto($idUsuario);
-                if ($idTurno === null) {
-                    throw new DomainException('Debes abrir un turno de caja para registrar egresos en efectivo.');
-                }
+            // Todo egreso queda vinculado al turno del usuario que lo registra.
+            $idTurno = (new TurnoCaja())->bloquearTurnoAbierto($idUsuario);
+            if ($idTurno === null && $this->db->getConnection()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $turno = $this->db->fetchOne("SELECT id_turno FROM vb_turnos_caja WHERE id_usuario = :uid AND estado = 'ABIERTO' ORDER BY id_turno DESC LIMIT 1", ['uid' => $idUsuario]);
+                $idTurno = $turno ? (int)$turno['id_turno'] : null;
+            }
+            if ($idTurno === null) {
+                throw new DomainException('Debes abrir un turno de caja para registrar egresos.');
             }
 
             $idEgreso = $this->db->insert(
@@ -92,7 +100,7 @@ class Egreso
                     'val'    => $d['valor'],
                     'metodo' => $metodoPago,
                     'fec'    => $fecha,
-                    'mes'    => date('Y-m', $timestamp),
+                    'mes'    => $fechaValida->format('Y-m'),
                     'obs'    => $d['observacion'] ?? '',
                     'uid'    => $idUsuario,
                     'turno'  => $idTurno,
@@ -112,23 +120,40 @@ class Egreso
     /**
      * Eliminar un egreso
      */
-    public function eliminar(int $id): int
+    public function eliminar(int $id, ?int $idUsuario = null): int
     {
-        $egreso = $this->db->fetchOne(
-            "SELECT id_egreso FROM vb_egresos WHERE id_egreso = :id",
-            ['id' => $id]
-        );
+        $where = 'id_egreso = :id';
+        $params = ['id' => $id];
+        if ($idUsuario !== null) {
+            $where .= ' AND id_usuario = :propietario';
+            $params['propietario'] = $idUsuario;
+        }
+        $egreso = $this->db->fetchOne("SELECT id_egreso FROM vb_egresos WHERE {$where}", $params);
         if (!$egreso) {
             throw new \RuntimeException('El egreso no existe');
         }
 
-        return $this->db->executeAffected("DELETE FROM vb_egresos WHERE id_egreso = :id", ['id' => $id]);
+        return $this->db->executeAffected("DELETE FROM vb_egresos WHERE {$where}", $params);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function obtener(int $id): ?array
+    {
+        return $this->db->fetchOne(
+            "SELECT e.id_egreso, e.id_usuario, e.fecha, e.pagado_a, e.valor, e.metodo_pago, e.observacion,
+                    e.id_turno, t.nombre AS tipo_egreso_nombre, u.nombre_usuario
+             FROM vb_egresos e
+             JOIN vb_tipos_egreso t ON e.id_tipo_egreso = t.id_tipo_egreso
+             LEFT JOIN vb_usuarios u ON e.id_usuario = u.id_usuario
+             WHERE e.id_egreso = :id",
+            ['id' => $id]
+        );
     }
 
     /** @return list<array<string, mixed>> */
     public function tipos(): array
     {
-        return $this->db->select("SELECT * FROM vb_tipos_egreso WHERE activo = 1 ORDER BY nombre");
+        return $this->db->select("SELECT id_tipo_egreso, nombre FROM vb_tipos_egreso WHERE activo = 1 ORDER BY nombre");
     }
 
     /**
@@ -240,10 +265,14 @@ class Egreso
     }
 
     /** @return list<array<string, mixed>> */
-    public function meses(): array
+    public function meses(?int $idUsuario = null): array
     {
+        if ($idUsuario === null) {
+            return $this->db->select("SELECT DISTINCT mes FROM vb_egresos ORDER BY mes DESC LIMIT 12");
+        }
         return $this->db->select(
-            "SELECT DISTINCT mes FROM vb_egresos ORDER BY mes DESC LIMIT 12"
+            "SELECT DISTINCT mes FROM vb_egresos WHERE id_usuario = :propietario ORDER BY mes DESC LIMIT 12",
+            ['propietario' => $idUsuario]
         );
     }
 }
