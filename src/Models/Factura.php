@@ -12,6 +12,44 @@ class Factura
     public function __construct() { $this->db = Database::getInstance(); }
 
     /**
+     * Propietario de una venta. Las ventas antiguas sin turno conservan id_vendedor;
+     * nunca se atribuyen por coincidencia de fecha con el turno de otro usuario.
+     */
+    private function propietarioSql(string $alias = 'f'): string
+    {
+        return "COALESCE(t.id_usuario, {$alias}.id_vendedor)";
+    }
+
+    /** @param array<string, mixed> $filtros */
+    private function condicionPropietario(array $filtros, string $alias = 'f'): array
+    {
+        if ($filtros['id_vendedor'] === null) {
+            return ['', []];
+        }
+        return [" AND {$this->propietarioSql($alias)} = :propietario", ['propietario' => (int)$filtros['id_vendedor']]];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function obtenerConDetallePara(int $id, ?int $idPropietario): ?array
+    {
+        $factura = $this->obtenerConDetalle($id);
+        if ($factura === null) {
+            return null;
+        }
+        if ($idPropietario !== null && $this->propietario($factura) !== $idPropietario) {
+            return null;
+        }
+        return $factura;
+    }
+
+    /** @param array<string, mixed> $factura */
+    public function propietario(array $factura): ?int
+    {
+        $id = $factura['id_vendedor_turno'] ?? $factura['id_vendedor'] ?? null;
+        return $id !== null ? (int)$id : null;
+    }
+
+    /**
      * Obtener el siguiente código de factura según el rango
      */
     public function siguienteCodigo(string $tipo = 'NORMAL'): int
@@ -155,6 +193,21 @@ class Factura
      */
     public function crear(array $data, array $detalles, int $idVendedor): array
     {
+        $descuento = round((float)($data['descuento'] ?? 0), 2);
+        if (!is_finite($descuento) || $descuento < 0) {
+            throw new \RuntimeException('El descuento no es válido.');
+        }
+        if ($descuento > 0 && !\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.descuento')) {
+            throw new \RuntimeException('No tienes permiso para aplicar descuentos.');
+        }
+
+        $tipo = strtoupper(trim((string)($data['tipo'] ?? 'NORMAL')));
+        if (!in_array($tipo, ['NORMAL', 'ELECTRONICA'], true)) {
+            throw new \RuntimeException('El tipo de factura no es válido.');
+        }
+        if ($tipo === 'ELECTRONICA' && !\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.electronica')) {
+            throw new \RuntimeException('No tienes permiso para emitir facturas electrónicas.');
+        }
         $this->db->beginTransaction();
 
         try {
@@ -276,9 +329,11 @@ class Factura
             }
             unset($det);
 
-            $total = $subtotal + $totalIva;
-            $descuento = (float)($data['descuento'] ?? 0);
-            $totalPagar = $total - $descuento;
+            $total = round($subtotal + $totalIva, 2);
+            if ($descuento > $total) {
+                throw new \RuntimeException('El descuento no puede superar el total de la venta.');
+            }
+            $totalPagar = round($total - $descuento, 2);
             // El descuento sale de la ganancia: si no, el reporte muestra más utilidad de la real
             $totalGanancia -= $descuento;
 
@@ -435,14 +490,15 @@ class Factura
             if ($saldoCredito > 0) {
                 $idCredito = $this->db->insert(
                     "INSERT INTO vb_creditos
-                        (codigo, id_cliente, valor_total, valor_aumento, saldo_pendiente, fecha_inicio, fecha_fin, estado)
-                     VALUES (:codigo, :id_cliente, :valor_total, 0, :saldo, CURDATE(), :fecha_fin, 'ACTIVO')",
+                        (codigo, id_cliente, valor_total, valor_aumento, saldo_pendiente, fecha_inicio, fecha_fin, estado, id_usuario)
+                     VALUES (:codigo, :id_cliente, :valor_total, 0, :saldo, CURDATE(), :fecha_fin, 'ACTIVO', :usuario)",
                     [
                         'codigo'      => 'CRE-POS-' . $idFactura,
                         'id_cliente'  => (int)$data['id_cliente'],
                         'valor_total' => $saldoCredito,
                         'saldo'       => $saldoCredito,
                         'fecha_fin'   => $fechaVencimiento,
+                        'usuario'     => $idVendedor,
                     ]
                 );
                 $this->db->executeAffected(
@@ -553,6 +609,7 @@ class Factura
         $factura = $this->db->fetchOne(
             "SELECT f.*, c.nombre AS cliente_nombre, c.documento AS cliente_documento,
                     c.direccion AS cliente_direccion, u.nombre_usuario AS vendedor_nombre,
+                    t.id_usuario AS id_vendedor_turno,
                     e.nombre AS empresa_nombre, e.nit AS empresa_nit,
                     cr.fecha_fin AS fecha_vencimiento, cr.saldo_pendiente AS saldo_credito,
                     (SELECT SUM(pg.monto) FROM vb_facturas_pagos pg WHERE pg.id_factura = f.id_factura)
@@ -561,6 +618,7 @@ class Factura
              LEFT JOIN vb_clientes c ON f.id_cliente = c.id_cliente
              LEFT JOIN vb_creditos cr ON cr.id_credito = f.id_credito
              LEFT JOIN vb_usuarios u ON f.id_vendedor = u.id_usuario
+             LEFT JOIN vb_turnos_caja t ON f.id_turno = t.id_turno
              LEFT JOIN vb_empresa e ON f.id_empresa = e.id_empresa
              WHERE f.id_factura = :id",
             ['id' => $id]
@@ -624,6 +682,9 @@ class Factura
 
         $where  = 'WHERE 1=1';
         $params = [];
+        [$condicionPropietario, $paramsPropietario] = $this->condicionPropietario($filtros);
+        $where .= $condicionPropietario;
+        $params = array_merge($params, $paramsPropietario);
         $saldoPendienteSql = "CASE
             WHEN f.id_credito IS NOT NULL THEN GREATEST(COALESCE(cr.saldo_pendiente, 0), 0)
             ELSE GREATEST(f.total - COALESCE(pagos.total_pagado, f.pago_recibido, 0), 0)
@@ -701,9 +762,11 @@ class Factura
                     (v.id_vendedor IS NOT NULL) AS vendedor_es_registrado,
                     (SELECT COUNT(*) FROM vb_devoluciones dv WHERE dv.id_factura = f.id_factura) AS tiene_devoluciones,
                     cr.fecha_fin AS fecha_vencimiento, cr.saldo_pendiente AS saldo_credito,
-                    pagos.total_pagado AS total_pagos_registrados
+                    pagos.total_pagado AS total_pagos_registrados,
+                    t.id_usuario AS id_vendedor_turno
              FROM vb_facturas f
              LEFT JOIN vb_clientes c ON f.id_cliente = c.id_cliente
+             LEFT JOIN vb_turnos_caja t ON f.id_turno = t.id_turno
              LEFT JOIN vb_creditos cr ON cr.id_credito = f.id_credito
              LEFT JOIN (
                  SELECT id_factura, SUM(monto) AS total_pagado
@@ -719,6 +782,10 @@ class Factura
         );
         foreach ($data as &$factura) {
             $factura = $this->agregarEstadoPago($factura);
+            // El resumen de caja no expone el margen de la empresa.
+            if (array_key_exists('id_vendedor', $filtros) && $filtros['id_vendedor'] !== null) {
+                unset($factura['ganancia']);
+            }
         }
         unset($factura);
 
@@ -726,6 +793,7 @@ class Factura
             "SELECT COUNT(*) AS total
              FROM vb_facturas f
              LEFT JOIN vb_clientes c ON f.id_cliente = c.id_cliente
+             LEFT JOIN vb_turnos_caja t ON f.id_turno = t.id_turno
              LEFT JOIN vb_creditos cr ON cr.id_credito = f.id_credito
              LEFT JOIN (
                  SELECT id_factura, SUM(monto) AS total_pagado

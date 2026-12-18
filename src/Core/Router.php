@@ -106,17 +106,16 @@ class Router
             }
 
             if (preg_match($route['regex'], $uri, $matches)) {
-                // Ejecutar middleware de la ruta
+                // Extraer parámetros de la URL antes de autorizar (el middleware puede requerir un permiso).
+                $params = array_filter($matches, 'is_string', ARRAY_FILTER_USE_KEY);
+                $request->setParams($params);
+
                 foreach ($route['middleware'] as $mw) {
                     $result = $this->executeMiddleware($mw, $request);
                     if ($result === false) {
                         return null;
                     }
                 }
-
-                // Extraer parámetros de la URL
-                $params = array_filter($matches, 'is_string', ARRAY_FILTER_USE_KEY);
-                $request->setParams($params);
 
                 return $this->executeHandler($route['handler'], $request);
             }
@@ -134,7 +133,14 @@ class Router
     private function executeMiddleware($middleware, Request $request): mixed
     {
         if (is_string($middleware)) {
+            $argumentos = null;
+            if (str_contains($middleware, ':')) {
+                [$middleware, $argumentos] = explode(':', $middleware, 2);
+            }
             $middleware = new $middleware();
+            if ($argumentos !== null && method_exists($middleware, 'setParameters')) {
+                $middleware->setParameters($argumentos);
+            }
         }
         
         if (is_object($middleware) && method_exists($middleware, 'handle')) {

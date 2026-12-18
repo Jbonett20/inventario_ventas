@@ -15,11 +15,15 @@ class Credito
      *                       inhabilitados, o el nombre exacto del estado.
      * @return array<string, mixed>
      */
-    public function listar(int $page = 1, int $perPage = 25, string $estado = ''): array
+    public function listar(int $page = 1, int $perPage = 25, string $estado = '', ?int $idUsuario = null): array
     {
         $offset = ($page - 1) * $perPage;
         $where = 'WHERE 1 = 1';
         $params = [];
+        if ($idUsuario !== null) {
+            $where .= ' AND c.id_usuario = :propietario';
+            $params['propietario'] = $idUsuario;
+        }
 
         $estado = strtoupper(trim($estado));
         if ($estado === 'INHABILITADOS') {
@@ -52,7 +56,7 @@ class Credito
                 COALESCE(SUM(CASE WHEN estado = 'VENCIDO' THEN 1 ELSE 0 END), 0) AS vencidos,
                 COALESCE(SUM(CASE WHEN estado = 'PAGADO' THEN 1 ELSE 0 END), 0) AS pagados,
                 COALESCE(SUM(CASE WHEN estado = 'INHABILITADO' THEN 1 ELSE 0 END), 0) AS inhabilitados
-             FROM vb_creditos"
+             FROM vb_creditos c {$where}", $params
         );
 
         return [
@@ -75,28 +79,38 @@ class Credito
      *
      * @return array<string, mixed>|null
      */
-    public function obtener(int $id): ?array
+    public function obtener(int $id, ?int $idUsuario = null): ?array
     {
+        $where = 'WHERE c.id_credito = :id';
+        $params = ['id' => $id];
+        if ($idUsuario !== null) {
+            $where .= ' AND c.id_usuario = :propietario';
+            $params['propietario'] = $idUsuario;
+        }
         return $this->db->fetchOne(
             "SELECT c.*, cl.nombre AS cliente_nombre, cl.documento AS cliente_documento
              FROM vb_creditos c
              JOIN vb_clientes cl ON c.id_cliente = cl.id_cliente
-             WHERE c.id_credito = :id",
-            ['id' => $id]
+             {$where}",
+            $params
         );
     }
 
     /** @param array<string, mixed> $d */
     public function crear(array $d, int $idUsuario): int
     {
+        if ($idUsuario <= 0) {
+            throw new \RuntimeException('No se pudo identificar al usuario.');
+        }
         $codigo = 'CRE-' . date('Ymd') . '-' . rand(100, 999);
         return $this->db->insert(
-            "INSERT INTO vb_creditos (codigo, id_cliente, valor_total, valor_aumento, saldo_pendiente, fecha_inicio, fecha_fin, estado)
-             VALUES (:cod, :cli, :vt, :va, :sp, :fi, :ff, 'ACTIVO')",
+            "INSERT INTO vb_creditos (codigo, id_cliente, valor_total, valor_aumento, saldo_pendiente, fecha_inicio, fecha_fin, estado, id_usuario)
+             VALUES (:cod, :cli, :vt, :va, :sp, :fi, :ff, 'ACTIVO', :uid)",
             [
                 'cod' => $codigo, 'cli' => $d['id_cliente'], 'vt' => $d['valor_total'],
                 'va' => $d['valor_aumento'] ?? 0, 'sp' => $d['valor_total'],
                 'fi' => $d['fecha_inicio'] ?? date('Y-m-d'), 'ff' => $d['fecha_fin'] ?? null,
+                'uid' => $idUsuario,
             ]
         );
     }
@@ -110,8 +124,9 @@ class Credito
 
         $this->db->beginTransaction();
         try {
+            // Las pruebas en SQLite no son multisesión; MySQL bloquea la fila dentro de la transacción.
             $credito = $this->db->fetchOne(
-                'SELECT saldo_pendiente, estado FROM vb_creditos WHERE id_credito = :id FOR UPDATE',
+                'SELECT saldo_pendiente, estado FROM vb_creditos WHERE id_credito = :id' . ($this->db->getConnection()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''),
                 ['id' => $idCredito]
             );
             if ($credito === null) {
@@ -152,8 +167,11 @@ class Credito
     }
 
     /** @return list<array<string, mixed>> */
-    public function abonos(int $idCredito): array
+    public function abonos(int $idCredito, ?int $idUsuario = null): array
     {
+        if ($this->obtener($idCredito, $idUsuario) === null) {
+            return [];
+        }
         return $this->db->select(
             "SELECT a.*, u.nombre_usuario FROM vb_creditos_abonos a
              LEFT JOIN vb_usuarios u ON a.id_usuario = u.id_usuario

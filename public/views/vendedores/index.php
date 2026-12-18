@@ -26,6 +26,8 @@ $siguienteCodigo = $siguienteCodigo ?? '';
         <i class="fas fa-users me-1"></i>Vendedores</button></li>
     <li class="nav-item"><button class="nav-link rounded-pill px-3" data-bs-toggle="pill" data-bs-target="#tabVendVentas" type="button" onclick="cargarReporteVend()">
         <i class="fas fa-chart-bar me-1"></i>Ventas por Vendedor</button></li>
+    <li class="nav-item"><button class="nav-link rounded-pill px-3" data-bs-toggle="pill" data-bs-target="#tabVendContable" type="button" onclick="iniciarReporteContable()">
+        <i class="fas fa-book me-1"></i>Reporte Contable por Turno</button></li>
 </ul>
 
 <div class="tab-content">
@@ -178,6 +180,219 @@ $siguienteCodigo = $siguienteCodigo ?? '';
                         <tr><td colspan="9" class="text-center text-muted py-5"><i class="fas fa-chart-bar fa-2x d-block mb-2"></i>Seleccione el rango y pulse Calcular</td></tr>
                     </tbody>
                 </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===================== TAB 3: REPORTE CONTABLE POR TURNO ===================== -->
+<div class="tab-pane fade" id="tabVendContable" role="tabpanel">
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold">Desde</label>
+                    <input type="date" class="form-control" id="rc_desde" value="<?= date('Y-m-d') ?>" onchange="cargarFiltrosContable()">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold">Hasta</label>
+                    <input type="date" class="form-control" id="rc_hasta" value="<?= date('Y-m-d') ?>">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Turno</label>
+                    <select class="form-select" id="rc_turno">
+                        <option value="">Todos los turnos</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold">Cajero</label>
+                    <select class="form-select" id="rc_cajero">
+                        <option value="">Todos los cajeros</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Vendedor</label>
+                    <select class="form-select" id="rc_vendedor">
+                        <option value="">Todos los vendedores</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">Buscar</label>
+                    <input type="text" class="form-control" id="rc_buscar" placeholder="Vendedor, código o cliente..." onkeyup="if(event.key==='Enter'){cargarReporteContable();}">
+                </div>
+                <div class="col-md-9 d-flex gap-2 flex-wrap">
+                    <button class="btn btn-primary" onclick="cargarReporteContable()"><i class="fas fa-search me-2"></i>Consultar</button>
+                    <button class="btn btn-outline-secondary" onclick="limpiarFiltrosContable()"><i class="fas fa-eraser me-1"></i>Limpiar</button>
+                    <button class="btn btn-outline-success ms-auto" onclick="exportarReporteContable()"><i class="fas fa-file-excel me-1"></i>Exportar Excel</button>
+                </div>
+            </div>
+            <div class="alert alert-info mt-3 mb-0 py-2">
+                <i class="fas fa-info-circle me-1"></i>
+                Reporte contable de <strong>facturas activas</strong> por vendedor y turno de caja.
+                El vendedor es el registrado en la factura o, si no tiene, el usuario que la facturó.
+                Use el filtro <strong>Turno</strong> para ver exactamente lo vendido en un turno (por día).
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted mb-1">Facturas</h6>
+                    <h3 class="fw-bold mb-0" id="rck_facturas">0</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted mb-1">Total vendido</h6>
+                    <h3 class="fw-bold mb-0 text-primary" id="rck_total">$0</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted mb-1">Ganancia</h6>
+                    <h3 class="fw-bold mb-0 text-success" id="rck_ganancia">$0</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="text-muted mb-1">Descuentos</h6>
+                    <h3 class="fw-bold mb-0 text-warning" id="rck_descuento">$0</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">
+            <h6 class="fw-bold mb-0" style="cursor:pointer" data-bs-toggle="collapse" data-bs-target="#collapseRcTurnos" aria-expanded="true" aria-controls="collapseRcTurnos">
+                <i class="fas fa-cash-register me-2"></i>Resumen por turno
+                <span class="badge bg-secondary ms-1" id="rcBadgeTurnos">0</span>
+                <i class="fas fa-chevron-up text-muted ms-2" id="iconoRcTurnos"></i>
+            </h6>
+            <select class="form-select form-select-sm" id="rc_por_turnos" style="max-width:120px" onchange="cambiarPaginaContable('turnos', 1)">
+                <option value="10" selected>10 / página</option>
+                <option value="20">20 / página</option>
+                <option value="50">50 / página</option>
+            </select>
+        </div>
+        <div class="collapse show" id="collapseRcTurnos">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Turno</th>
+                                <th>Código</th>
+                                <th>Cajero</th>
+                                <th>Fecha</th>
+                                <th class="text-center">Estado</th>
+                                <th class="text-center">Facturas</th>
+                                <th class="text-end">Total vendido</th>
+                                <th class="text-end">Ganancia</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyRcTurnos">
+                            <tr><td colspan="8" class="text-center text-muted py-4">Sin datos</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <small class="text-muted" id="rc_info_turnos">Mostrando 0 registros</small>
+                <nav aria-label="Paginación de turnos"><ul class="pagination pagination-sm mb-0" id="rc_pag_turnos"></ul></nav>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">
+            <h6 class="fw-bold mb-0" style="cursor:pointer" data-bs-toggle="collapse" data-bs-target="#collapseRcVendedores" aria-expanded="true" aria-controls="collapseRcVendedores">
+                <i class="fas fa-user-tie me-2"></i>Resumen por vendedor
+                <span class="badge bg-secondary ms-1" id="rcBadgeVendedores">0</span>
+                <i class="fas fa-chevron-up text-muted ms-2" id="iconoRcVendedores"></i>
+            </h6>
+            <select class="form-select form-select-sm" id="rc_por_vendedores" style="max-width:120px" onchange="cambiarPaginaContable('vendedores', 1)">
+                <option value="10" selected>10 / página</option>
+                <option value="20">20 / página</option>
+                <option value="50">50 / página</option>
+            </select>
+        </div>
+        <div class="collapse show" id="collapseRcVendedores">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Vendedor</th>
+                                <th>Código</th>
+                                <th class="text-center">Tipo</th>
+                                <th class="text-center">Facturas</th>
+                                <th class="text-end">Total vendido</th>
+                                <th class="text-end">Ganancia</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyRcVendedores">
+                            <tr><td colspan="6" class="text-center text-muted py-4">Sin datos</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <small class="text-muted" id="rc_info_vendedores">Mostrando 0 registros</small>
+                <nav aria-label="Paginación de vendedores"><ul class="pagination pagination-sm mb-0" id="rc_pag_vendedores"></ul></nav>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">
+            <h6 class="fw-bold mb-0" style="cursor:pointer" data-bs-toggle="collapse" data-bs-target="#collapseRcDetalle" aria-expanded="true" aria-controls="collapseRcDetalle">
+                <i class="fas fa-list me-2"></i>Detalle de facturas
+                <span class="badge bg-secondary ms-1" id="rcBadgeFacturas">0</span>
+                <i class="fas fa-chevron-up text-muted ms-2" id="iconoRcDetalle"></i>
+            </h6>
+            <select class="form-select form-select-sm" id="rc_por_detalle" style="max-width:120px" onchange="cambiarPaginaContable('detalle', 1)">
+                <option value="10" selected>10 / página</option>
+                <option value="20">20 / página</option>
+                <option value="50">50 / página</option>
+            </select>
+        </div>
+        <div class="collapse show" id="collapseRcDetalle">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Factura</th>
+                                <th>Vendedor</th>
+                                <th>Cliente</th>
+                                <th>Turno / Cajero</th>
+                                <th>Pago</th>
+                                <th class="text-end">Subtotal</th>
+                                <th class="text-end">IVA</th>
+                                <th class="text-end">Descuento</th>
+                                <th class="text-end">Total</th>
+                                <th class="text-end">Ganancia</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyRcDetalle">
+                            <tr><td colspan="11" class="text-center text-muted py-4">Sin datos</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <small class="text-muted" id="rc_info_detalle">Mostrando 0 registros</small>
+                <nav aria-label="Paginación de facturas"><ul class="pagination pagination-sm mb-0" id="rc_pag_detalle"></ul></nav>
             </div>
         </div>
     </div>
@@ -527,5 +742,273 @@ function exportarReporteVend() {
                 '&nombre=ventas_por_vendedor&titulo=Ventas por vendedor', '_blank');
 }
 
-$(function() { cargarVendedores(); });
+// ============================================================
+// TAB 3: REPORTE CONTABLE POR TURNO
+// ============================================================
+var contableIniciado = false;
+
+function moneyContable(n) {
+    return '$' + parseFloat(n || 0).toLocaleString('es-CO', {minimumFractionDigits:0, maximumFractionDigits:0});
+}
+function fechaContable(v) {
+    if (!v) return '';
+    var p = String(v).substring(0, 10).split('-');
+    return p.length === 3 ? (p[2] + '/' + p[1] + '/' + p[0]) : String(v);
+}
+function escContable(s) { if (s === null || s === undefined) return ''; return $('<div>').text(s).html(); }
+
+function iniciarReporteContable() {
+    if (!contableIniciado) {
+        contableIniciado = true;
+        cargarFiltrosContable();
+    }
+    cargarReporteContable();
+}
+
+function cargarFiltrosContable() {
+    var fecha = $('#rc_desde').val() || '';
+    $.getJSON(BASE_URL + '/vendedores/reporte-contable/filtros', { fecha: fecha }, function(r) {
+        if (!r.success) return;
+        var d = r.data || {};
+
+        var htmlTurnos = '<option value="">Todos los turnos</option>';
+        $.each(d.turnos || [], function(i, t) {
+            var etiqueta = '#' + t.id_turno + ' · ' + fechaContable(t.fecha) + ' · ' + (t.cajero_nombre || t.cajero_usuario || '') +
+                (t.turno_codigo ? ' · ' + t.turno_codigo : '') + ' · ' + (t.estado || '') +
+                ' · ' + (t.ventas || 0) + ' fact.';
+            htmlTurnos += '<option value="' + t.id_turno + '">' + escContable(etiqueta) + '</option>';
+        });
+        var turnoSel = $('#rc_turno').val();
+        $('#rc_turno').html(htmlTurnos);
+        if (turnoSel) $('#rc_turno').val(turnoSel);
+
+        var htmlCajeros = '<option value="">Todos los cajeros</option>';
+        $.each(d.cajeros || [], function(i, c) {
+            htmlCajeros += '<option value="' + c.id_usuario + '">' + escContable(c.nombre) + '</option>';
+        });
+        var cajeroSel = $('#rc_cajero').val();
+        $('#rc_cajero').html(htmlCajeros);
+        if (cajeroSel) $('#rc_cajero').val(cajeroSel);
+
+        var htmlVend = '<option value="">Todos los vendedores</option>';
+        $.each(d.vendedores || [], function(i, v) {
+            htmlVend += '<option value="' + v.id_vendedor + '">' + escContable(v.codigo + ' · ' + v.nombre) + '</option>';
+        });
+        var vendSel = $('#rc_vendedor').val();
+        $('#rc_vendedor').html(htmlVend);
+        if (vendSel) $('#rc_vendedor').val(vendSel);
+    });
+}
+
+function limpiarFiltrosContable() {
+    $('#rc_desde').val('<?= date('Y-m-d') ?>');
+    $('#rc_hasta').val('<?= date('Y-m-d') ?>');
+    $('#rc_turno').val('');
+    $('#rc_cajero').val('');
+    $('#rc_vendedor').val('');
+    $('#rc_buscar').val('');
+    cargarFiltrosContable();
+    cargarReporteContable();
+}
+
+var rcPagina = { detalle: 1, turnos: 1, vendedores: 1 };
+var rcReporteActual = null;
+
+function paramsContable() {
+    return {
+        desde: $('#rc_desde').val() || '',
+        hasta: $('#rc_hasta').val() || '',
+        id_turno: $('#rc_turno').val() || '',
+        id_usuario: $('#rc_cajero').val() || '',
+        id_vendedor: $('#rc_vendedor').val() || '',
+        buscar: $('#rc_buscar').val() || ''
+    };
+}
+
+function paramsContablePaginados() {
+    var p = paramsContable();
+    p.pagina = rcPagina.detalle;
+    p.por_pagina = Number($('#rc_por_detalle').val()) || 10;
+    p.pagina_turnos = rcPagina.turnos;
+    p.por_pagina_turnos = Number($('#rc_por_turnos').val()) || 10;
+    p.pagina_vendedores = rcPagina.vendedores;
+    p.por_pagina_vendedores = Number($('#rc_por_vendedores').val()) || 10;
+    return p;
+}
+
+function cambiarPaginaContable(tipo, pagina) {
+    if (tipo === 'detalle') rcPagina.detalle = pagina;
+    else if (tipo === 'turnos') rcPagina.turnos = pagina;
+    else if (tipo === 'vendedores') rcPagina.vendedores = pagina;
+    cargarReporteContable(true);
+}
+
+function renderPaginacionContable(tipo, p) {
+    var total = Number(p.total) || 0;
+    var pagina = Number(p.pagina) || 1;
+    var totalPaginas = Number(p.total_paginas) || 1;
+    var porPagina = Number(p.por_pagina) || 10;
+    var desde = total ? (pagina - 1) * porPagina + 1 : 0;
+    var hasta = Math.min(total, pagina * porPagina);
+    $('#rc_info_' + tipo).text('Mostrando ' + desde + '–' + hasta + ' de ' + total + ' registros');
+    var $ul = $('#rc_pag_' + tipo);
+    if (total === 0 || totalPaginas <= 1) { $ul.html(''); return; }
+    var html = '';
+    html += '<li class="page-item ' + (pagina <= 1 ? 'disabled' : '') + '"><button class="page-link" type="button" onclick="cambiarPaginaContable(\'' + tipo + '\',' + (pagina - 1) + ')">Anterior</button></li>';
+    var inicio = Math.max(1, pagina - 2);
+    var fin = Math.min(totalPaginas, pagina + 2);
+    if (inicio > 1) {
+        html += '<li class="page-item"><button class="page-link" type="button" onclick="cambiarPaginaContable(\'' + tipo + '\',1)">1</button></li>';
+        if (inicio > 2) html += '<li class="page-item disabled"><span class="page-link">…</span></li>';
+    }
+    for (var i = inicio; i <= fin; i++) {
+        html += '<li class="page-item ' + (i === pagina ? 'active' : '') + '"><button class="page-link" type="button" onclick="cambiarPaginaContable(\'' + tipo + '\',' + i + ')">' + i + '</button></li>';
+    }
+    if (fin < totalPaginas) {
+        if (fin < totalPaginas - 1) html += '<li class="page-item disabled"><span class="page-link">…</span></li>';
+        html += '<li class="page-item"><button class="page-link" type="button" onclick="cambiarPaginaContable(\'' + tipo + '\',' + totalPaginas + ')">' + totalPaginas + '</button></li>';
+    }
+    html += '<li class="page-item ' + (pagina >= totalPaginas ? 'disabled' : '') + '"><button class="page-link" type="button" onclick="cambiarPaginaContable(\'' + tipo + '\',' + (pagina + 1) + ')">Siguiente</button></li>';
+    $ul.html(html);
+}
+
+function cargarReporteContable(conservarPagina) {
+    var params = paramsContablePaginados();
+    if (!params.desde || !params.hasta) { PNotify.error({ text: 'Seleccione las dos fechas' }); return; }
+    if (params.desde > params.hasta) { PNotify.error({ text: 'La fecha inicial no puede ser mayor que la final' }); return; }
+
+    if (!conservarPagina) {
+        rcPagina = { detalle: 1, turnos: 1, vendedores: 1 };
+        params.pagina = 1;
+        params.pagina_turnos = 1;
+        params.pagina_vendedores = 1;
+    }
+
+    $('#tbodyRcTurnos').html('<tr><td colspan="8" class="text-center py-4"><i class="fas fa-spinner fa-spin"></i></td></tr>');
+    $('#tbodyRcVendedores').html('<tr><td colspan="6" class="text-center py-4"><i class="fas fa-spinner fa-spin"></i></td></tr>');
+    $('#tbodyRcDetalle').html('<tr><td colspan="11" class="text-center py-4"><i class="fas fa-spinner fa-spin"></i></td></tr>');
+
+    $.getJSON(BASE_URL + '/vendedores/reporte-contable', params, function(r) {
+        if (!r.success) { PNotify.error({ text: r.message }); return; }
+        var d = r.data || {};
+        var tot = d.totales || {};
+        var filas = d.data || [];
+        rcReporteActual = d;
+
+        // Las tarjetas y badges siempre reflejan los totales de TODO el filtro.
+        $('#rck_facturas').text(tot.facturas || 0);
+        $('#rck_total').text(moneyContable(tot.total));
+        $('#rck_ganancia').text(moneyContable(tot.ganancia));
+        $('#rck_descuento').text(moneyContable(tot.descuento));
+
+        var pTurnos = d.paginacion_turnos || {pagina:1, por_pagina:10, total:0, total_paginas:1};
+        var pVend = d.paginacion_vendedores || {pagina:1, por_pagina:10, total:0, total_paginas:1};
+        var pDet = d.paginacion || {pagina:1, por_pagina:10, total:0, total_paginas:1};
+        rcPagina.turnos = pTurnos.pagina || 1;
+        rcPagina.vendedores = pVend.pagina || 1;
+        rcPagina.detalle = pDet.pagina || 1;
+
+        $('#rcBadgeTurnos').text(pTurnos.total || 0);
+        $('#rcBadgeVendedores').text(pVend.total || 0);
+        $('#rcBadgeFacturas').text(pDet.total || 0);
+
+        // Resumen por turno
+        var htmlT = '';
+        if (!(tot.turnos || []).length) {
+            htmlT = '<tr><td colspan="8" class="text-center text-muted py-4">Sin turnos con ventas en el filtro</td></tr>';
+        } else {
+            $.each(tot.turnos, function(i, t) {
+                var estadoBadge = t.turno_estado === 'ABIERTO' ? 'bg-success' :
+                    (t.turno_estado === 'PAUSADO' ? 'bg-warning text-dark' : 'bg-secondary');
+                htmlT += '<tr>' +
+                    '<td><strong>' + (t.id_turno !== null ? ('#' + t.id_turno) : 'Sin turno') + '</strong></td>' +
+                    '<td>' + escContable(t.turno_codigo || '—') + '</td>' +
+                    '<td>' + escContable(t.cajero_nombre || t.cajero_usuario || '—') + '</td>' +
+                    '<td>' + fechaContable(t.turno_fecha) + '</td>' +
+                    '<td class="text-center"><span class="badge ' + estadoBadge + '">' + escContable(t.turno_estado || '—') + '</span></td>' +
+                    '<td class="text-center">' + t.facturas + '</td>' +
+                    '<td class="text-end fw-bold">' + moneyContable(t.total) + '</td>' +
+                    '<td class="text-end text-success">' + moneyContable(t.ganancia) + '</td>' +
+                    '</tr>';
+            });
+        }
+        $('#tbodyRcTurnos').html(htmlT);
+        renderPaginacionContable('turnos', pTurnos);
+
+        // Resumen por vendedor
+        var htmlV = '';
+        if (!(tot.vendedores || []).length) {
+            htmlV = '<tr><td colspan="6" class="text-center text-muted py-4">Sin ventas en el filtro</td></tr>';
+        } else {
+            $.each(tot.vendedores, function(i, v) {
+                var tipoBadge = v.tipo === 'REGISTRADO'
+                    ? '<span class="badge bg-primary">Registrado</span>'
+                    : '<span class="badge bg-secondary">Usuario</span>';
+                htmlV += '<tr>' +
+                    '<td><strong>' + escContable(v.nombre) + '</strong></td>' +
+                    '<td><span class="badge bg-light text-dark">' + escContable(v.codigo) + '</span></td>' +
+                    '<td class="text-center">' + tipoBadge + '</td>' +
+                    '<td class="text-center">' + v.facturas + '</td>' +
+                    '<td class="text-end fw-bold">' + moneyContable(v.total) + '</td>' +
+                    '<td class="text-end text-success">' + moneyContable(v.ganancia) + '</td>' +
+                    '</tr>';
+            });
+        }
+        $('#tbodyRcVendedores').html(htmlV);
+        renderPaginacionContable('vendedores', pVend);
+
+        // Detalle de facturas
+        var htmlD = '';
+        if (!filas.length) {
+            htmlD = '<tr><td colspan="11" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>No hay facturas en el filtro seleccionado</td></tr>';
+        } else {
+            $.each(filas, function(i, f) {
+                var turnoTxt = f.id_turno !== null
+                    ? ('#' + f.id_turno + (f.turno_codigo ? ' · ' + escContable(f.turno_codigo) : ''))
+                    : 'Sin turno';
+                var cajeroTxt = f.cajero_nombre || f.cajero_usuario || '';
+                var tipoVend = f.vendedor_tipo === 'REGISTRADO' ? 'Registrado' : 'Usuario';
+                htmlD += '<tr>' +
+                    '<td><small>' + fechaContable(f.fecha) + '<br>' + escContable(f.hora || '') + '</small></td>' +
+                    '<td><strong>' + escContable(String(f.codigo || '')) + '</strong></td>' +
+                    '<td>' + escContable(f.vendedor_nombre) + '<br><small class="text-muted">' + tipoVend + '</small></td>' +
+                    '<td>' + escContable(f.cliente_nombre) + '<br><small class="text-muted">' + escContable(f.cliente_documento || '') + '</small></td>' +
+                    '<td>' + turnoTxt + (cajeroTxt ? '<br><small class="text-muted">' + escContable(cajeroTxt) + '</small>' : '') + '</td>' +
+                    '<td><small>' + escContable(f.tipo_pago || '') + '</small></td>' +
+                    '<td class="text-end">' + moneyContable(f.subtotal) + '</td>' +
+                    '<td class="text-end">' + moneyContable(f.total_iva) + '</td>' +
+                    '<td class="text-end">' + moneyContable(f.descuento) + '</td>' +
+                    '<td class="text-end fw-bold">' + moneyContable(f.total) + '</td>' +
+                    '<td class="text-end text-success">' + moneyContable(f.ganancia) + '</td>' +
+                    '</tr>';
+            });
+        }
+        $('#tbodyRcDetalle').html(htmlD);
+        renderPaginacionContable('detalle', pDet);
+    });
+}
+
+function exportarReporteContable() {
+    var params = paramsContable();
+    if (!params.desde || !params.hasta) { PNotify.error({ text: 'Seleccione las dos fechas' }); return; }
+    window.open(BASE_URL + '/vendedores/reporte-contable/exportar?' + $.param(params), '_blank');
+}
+
+$(function() {
+    cargarVendedores();
+
+    // Iconos de los colapsables del reporte contable
+    $('#collapseRcTurnos').on('show.bs.collapse hide.bs.collapse', function() {
+        var abierto = $(this).hasClass('show');
+        $('#iconoRcTurnos').toggleClass('fa-chevron-down', !abierto).toggleClass('fa-chevron-up', abierto);
+    });
+    $('#collapseRcVendedores').on('show.bs.collapse hide.bs.collapse', function() {
+        var abierto = $(this).hasClass('show');
+        $('#iconoRcVendedores').toggleClass('fa-chevron-down', !abierto).toggleClass('fa-chevron-up', abierto);
+    });
+    $('#collapseRcDetalle').on('show.bs.collapse hide.bs.collapse', function() {
+        var abierto = $(this).hasClass('show');
+        $('#iconoRcDetalle').toggleClass('fa-chevron-down', !abierto).toggleClass('fa-chevron-up', abierto);
+    });
+});
 </script>

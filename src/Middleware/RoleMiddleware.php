@@ -18,53 +18,66 @@ use SIG\Core\Session;
 class RoleMiddleware
 {
     private const ROLE_MAP = [
-        'admin'        => 0,
-        'cajero'       => 1,
-        'inventario'   => 2,
+        'admin'      => 0,
+        'cajero'     => 1,
+        'inventario' => 2,
+        'superadmin' => 3,
     ];
 
-    /**
-     * Manejar la solicitud
-     * 
-     * @param Request $request
-     * @return bool
-     */
-    public function handle(Request $request): bool
+    private string $permisos = '';
+
+    /** Restringe el acceso por rol. En las rutas: RoleMiddleware:permiso|otro_permiso. */
+    public function setParameters(string $permisos): void
     {
-        $session = Session::getInstance();
-        $userTipo = $session->getUserType();
-
-        // Si no hay sesión, denegar
-        if ($userTipo === null) {
-            if ($request->isAjax()) {
-                Response::error('No autorizado', 403);
-            }
-            Response::redirect('/login');
-            return false;
-        }
-
-        return true;
+        $this->permisos = $permisos;
     }
 
-    /**
-     * Verificar un permiso específico
-     * 
-     * @param string $permiso Nombre del permiso (ej: 'facturacion.crear')
-     * @return bool
-     */
+    public function handle(Request $request): bool
+    {
+        if (Session::getInstance()->getUserType() === null) {
+            if ($request->isAjax()) {
+                Response::error("No autorizado", 403);
+            }
+            Response::redirect("/login");
+            return false;
+        }
+        if ($this->permisos === "") {
+            return true;
+        }
+        foreach (explode("|", $this->permisos) as $permiso) {
+            if (self::hasPermission(trim($permiso))) {
+                return true;
+            }
+        }
+        if ($request->isAjax()) {
+            Response::error("No tienes permiso para realizar esta acción.", 403);
+        } else {
+            http_response_code(403);
+            echo "<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"utf-8\"><title>Acceso restringido</title></head><body style=\"font-family:sans-serif;text-align:center;padding:60px\"><h1>403</h1><p>No tienes permiso para acceder a esta sección.</p><p><a href=\"" . htmlspecialchars($request->getBasePath() . "/", ENT_QUOTES, "UTF-8") . "\">Volver al inicio</a></p></body></html>";
+        }
+        return false;
+    }
+
     public static function hasPermission(string $permiso): bool
     {
         $roles = require __DIR__ . '/../config/roles.php';
-        $session = Session::getInstance();
-        $userTipo = $session->getUserType();
-
+        $userTipo = Session::getInstance()->getUserType();
         if ($userTipo === null) {
             return false;
         }
 
-        $permisos = $roles['permisos'][$permiso] ?? [];
+        return in_array($userTipo, $roles['permisos'][$permiso] ?? [], true);
+    }
 
-        return in_array($userTipo, $permisos);
+    public static function isCajero(): bool
+    {
+        return Session::getInstance()->getUserType() === 1;
+    }
+
+    /** @return int|null Usuario al que se limita la consulta; null para roles con acceso general. */
+    public static function scopeUserId(): ?int
+    {
+        return self::isCajero() ? Session::getInstance()->getUserId() : null;
     }
 
     /**

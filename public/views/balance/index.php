@@ -3,16 +3,18 @@
         <div class="d-flex align-items-center justify-content-between mb-4">
             <div>
                 <h4 class="fw-bold mb-1"><i class="fas fa-balance-scale text-primary me-2"></i>Balance Diario</h4>
-                <p class="text-muted mb-0">Resumen financiero del día</p>
+                <p class="text-muted mb-0"><?= \SIG\Middleware\RoleMiddleware::isCajero() ? 'Tu efectivo, ventas y egresos del día' : 'Resumen financiero del día' ?></p>
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2">
                 <div class="input-group input-group-sm" style="width:200px">
                     <span class="input-group-text bg-white"><i class="fas fa-calendar"></i></span>
                     <input type="date" class="form-control" id="filtroFechaBalance" value="<?= date('Y-m-d') ?>">
                 </div>
                 <button class="btn btn-outline-success btn-sm rounded-pill" onclick="exportarCsv()"><i class="fas fa-file-excel me-1"></i>CSV</button>
                 <button class="btn btn-outline-danger btn-sm rounded-pill" onclick="exportarPdf()"><i class="fas fa-file-pdf me-1"></i>PDF</button>
+                <?php if ($puedeCerrar): ?>
                 <button class="btn btn-warning btn-sm rounded-pill" onclick="cerrarDia()" id="btnCerrarDia"><i class="fas fa-lock me-1"></i>Cerrar Día</button>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -66,7 +68,7 @@
     <div class="col-xl-2 col-md-4 col-6">
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body text-center py-3">
-                <small class="text-muted d-block">Saldo Esperado</small>
+                <small class="text-muted d-block">Efectivo esperado</small>
                 <strong class="fs-5 text-primary" id="balSaldo">$0</strong>
                 <span class="badge bg-secondary" id="balEstado" style="font-size:9px">Abierto</span>
             </div>
@@ -109,9 +111,9 @@ function cargarBalance() {
         $('#balVentas').text('$' + formatoNumero(b.ventas.total));
         $('#balVentasCant').text(b.ventas.cantidad + ' facturas');
         $('#balCambio').text('$' + formatoNumero(b.ventas.total_cambio));
-        $('#balDevoluciones').text('$' + formatoNumero(b.devoluciones.total));
+        $('#balDevoluciones').text('$' + formatoNumero(b.devoluciones.total_efectivo));
         $('#balDevCant').text(b.devoluciones.cantidad + ' dev');
-        $('#balEgresos').text('$' + formatoNumero(b.egresos.total));
+        $('#balEgresos').text('$' + formatoNumero(b.egresos.total_efectivo));
         $('#balEgrCant').text(b.egresos.cantidad + ' egresos');
         $('#balSaldo').text('$' + formatoNumero(b.saldo_esperado));
 
@@ -174,13 +176,14 @@ function cargarDetalle(tipo) {
                 });
             }
         } else if (tipo === 'egresos') {
-            thead = '<tr><th>Tipo</th><th>Pagado a</th><th>Valor</th><th>Observación</th></tr>';
+            thead = '<tr><th>Tipo</th><th>Pagado a</th><th>Valor</th><th>Observación</th><th>Comprobante</th></tr>';
             if (data.length) {
                 $.each(data, function(i, e) {
                     html += '<tr><td>' + escHtml(e.tipo_egreso_nombre || '-') + '</td>' +
                         '<td>' + escHtml(e.pagado_a || '-') + '</td>' +
                         '<td class="fw-bold text-danger">$' + formatoNumero(e.valor) + '</td>' +
-                        '<td><small>' + escHtml(e.observacion || '-') + '</small></td></tr>';
+                        '<td><small>' + escHtml(e.observacion || '-') + '</small></td>' +
+                        '<td><a target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary" href="' + BASE_URL + '/egresos/pdf/' + e.id_egreso + '" title="Imprimir egreso"><i class="fas fa-print"></i></a></td></tr>';
                 });
             }
         }
@@ -215,12 +218,12 @@ function cerrarDia() {
 
 function exportarPdf() {
     var fecha = $('#filtroFechaBalance').val();
-    window.open(BASE_URL + '/balance-diario/exportar/pdf?fecha=' + fecha, '_blank');
+    window.open(BASE_URL + '/balance-diario/exportar/pdf?fecha=' + encodeURIComponent(fecha), '_blank');
 }
 
 function exportarCsv() {
     var fecha = $('#filtroFechaBalance').val();
-    window.open(BASE_URL + '/balance-diario/exportar/csv?fecha=' + fecha, '_blank');
+    window.open(BASE_URL + '/balance-diario/exportar/csv?fecha=' + encodeURIComponent(fecha), '_blank');
 }
 
 $('#filtroFechaBalance').on('change', cargarBalance);

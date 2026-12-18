@@ -625,7 +625,7 @@ function cargarIng(page) {
                     '<td>' + escHtml(ing.nombre_usuario || '-') + '</td><td><small>' + escHtml(ing.observacion || '-') + '</small></td>' +
                     '<td class="text-center text-nowrap">' +
                         '<button class="btn btn-sm btn-outline-primary me-1" onclick="verDetalleIngreso(' + ing.id_ingreso + ')" title="Ver detalle"><i class="fas fa-eye"></i></button>' +
-                        (esFactura ? '' : '<button class="btn btn-sm btn-outline-danger" onclick="borrarIngreso(' + ing.id_ingreso + ')" title="Eliminar"><i class="fas fa-trash"></i></button>') +
+                        (esFactura || (typeof ing.observacion === 'string' && ing.observacion.indexOf('Ajuste de inventario general:') === 0) ? '' : '<button class="btn btn-sm btn-outline-danger" onclick="borrarIngreso(' + ing.id_ingreso + ')" title="Eliminar"><i class="fas fa-trash"></i></button>') +
                     '</td></tr>';
             });
         }
@@ -1510,7 +1510,23 @@ var ingresoDetalleActual = null;
 
 function mostrarFormularioEditarIngreso() {
     if (!ingresoDetalleActual || ingresoDetalleActual.tipo !== 'MANUAL') return;
+    if (typeof ingresoDetalleActual.observacion === 'string' && ingresoDetalleActual.observacion.indexOf('Ajuste de inventario general:') === 0) return;
     var x = ingresoDetalleActual;
+    var esAjusteInventario = typeof x.observacion === 'string' && x.observacion.indexOf('Ajuste de inventario general:') === 0;
+    if (esAjusteInventario) {
+    $('#detalleIngBody').html(
+        '<div class="alert alert-warning mb-3 py-2 small"><i class="fas fa-lock me-1"></i>Este ingreso corresponde a un ajuste de inventario general y no se edita desde aquí. El costo y el precio de venta del producto no se modificaron.</div>' +
+        '<table class="table table-sm mb-0">' +
+        '<tr><th class="text-muted">Producto</th><td><strong>' + escHtml(x.descripcion) + '</strong> <small class="text-muted">(' + escHtml(x.codigo) + ')</small></td></tr>' +
+        '<tr><th class="text-muted">Fecha</th><td>' + escHtml(x.fecha) + '</td></tr>' +
+        '<tr><th class="text-muted">Unidades</th><td>' + (x.cantidad_unidad || 0) + '</td></tr>' +
+        '<tr><th class="text-muted">Valor compra</th><td>$' + formatoNumero(x.valor_compra) + '</td></tr>' +
+        '<tr><th class="text-muted">Usuario</th><td>' + escHtml(x.nombre_usuario || '-') + '</td></tr>' +
+        '<tr><th class="text-muted">Observación</th><td>' + escHtml(x.observacion || '-') + '</td></tr>' +
+        '</table>'
+    );
+    return;
+    }
     $('#detalleIngBody').html(
         '<form id="formEditarIngreso" onsubmit="guardarEdicionIngreso(event);return false;">' +
         '<input type="hidden" name="id_ingreso" value="' + x.id_ingreso + '">' +
@@ -1566,7 +1582,8 @@ function verDetalleIngreso(id) {
         }
         var x = r.data;
         ingresoDetalleActual = x;
-        if (x.tipo === 'MANUAL') $('#btnEditarIngreso').removeClass('d-none');
+        var esAjusteInventario = typeof x.observacion === 'string' && x.observacion.indexOf('Ajuste de inventario general:') === 0;
+        if (x.tipo === 'MANUAL' && !esAjusteInventario) $('#btnEditarIngreso').removeClass('d-none');
         var html = '<table class="table table-sm mb-0">';
         html += '<tr><th class="text-muted">Producto</th><td><strong>' + escHtml(x.descripcion) + '</strong> <small class="text-muted">(' + escHtml(x.codigo) + ')</small></td></tr>';
         html += '<tr><th class="text-muted">Presentación</th><td>' + escHtml(x.presentacion || '-') + '</td></tr>';
@@ -1574,6 +1591,7 @@ function verDetalleIngreso(id) {
         html += '<tr><th class="text-muted">Tipo</th><td><span class="badge bg-info">' + escHtml(x.tipo) + '</span></td></tr>';
         html += '<tr><th class="text-muted">Unidades</th><td>' + (x.cantidad_unidad || 0) + '</td></tr>';
         html += '<tr><th class="text-muted">Fracciones</th><td>' + (x.cantidad_fraccion || 0) + '</td></tr>';
+        html += '<tr><th class="text-muted">Valor compra</th><td>$' + formatoNumero(x.valor_compra) + '</td></tr>';
         html += '<tr><th class="text-muted">Factura</th><td>' + escHtml(x.nombre_factura || '-') + '</td></tr>';
         html += '<tr><th class="text-muted">Usuario</th><td>' + escHtml(x.nombre_usuario || '-') + '</td></tr>';
         html += '<tr><th class="text-muted">Observación</th><td>' + escHtml(x.observacion || '-') + '</td></tr>';

@@ -326,4 +326,331 @@ class Vendedor
             ['id' => $id, 'desde' => $desde, 'hasta' => $hasta]
         );
     }
+
+    /**
+     * Reporte contable de ventas por vendedor, filtrable por rango de fechas
+     * y por turno de caja (cajero / turno).
+     *
+     * El vendedor de cada factura es el vendedor registrado si existe; si no,
+     * el usuario (cajero) que la facturó.
+     *
+     * @param array{desde?: string, hasta?: string, id_turno?: int, id_usuario?: int, id_vendedor?: int, buscar?: string} $filtros
+     * @return array{
+     *   data: list<array<string, mixed>>,
+     *   totales: array<string, mixed>,
+     *   paginacion: array<string, int>,
+     *   paginacion_turnos: array<string, int>,
+     *   paginacion_vendedores: array<string, int>,
+     *   filtros: array<string, mixed>
+     * }
+     */
+    public function reporteContable(array $filtros = []): array
+    {
+        $where = ["f.estado IN ('ACTIVA', 'ACTIVO')"];
+        $params = [];
+
+        $desde = trim((string)($filtros['desde'] ?? ''));
+        $hasta = trim((string)($filtros['hasta'] ?? ''));
+        if ($desde !== '') {
+            $where[] = 'f.fecha >= :desde';
+            $params['desde'] = $desde;
+        }
+        if ($hasta !== '') {
+            $where[] = 'f.fecha <= :hasta';
+            $params['hasta'] = $hasta;
+        }
+
+        $idTurno = (int)($filtros['id_turno'] ?? 0);
+        if ($idTurno > 0) {
+            $where[] = 'f.id_turno = :id_turno';
+            $params['id_turno'] = $idTurno;
+        }
+
+        $idUsuario = (int)($filtros['id_usuario'] ?? 0);
+        if ($idUsuario > 0) {
+            $where[] = 't.id_usuario = :id_usuario';
+            $params['id_usuario'] = $idUsuario;
+        }
+
+        $idVendedor = (int)($filtros['id_vendedor'] ?? 0);
+        if ($idVendedor > 0) {
+            $where[] = '(v.id_vendedor = :id_vendedor_reg OR (f.id_vendedor_registrado IS NULL AND f.id_vendedor = :id_vendedor_usr))';
+            $params['id_vendedor_reg'] = $idVendedor;
+            $params['id_vendedor_usr'] = $idVendedor;
+        }
+
+        $buscar = trim((string)($filtros['buscar'] ?? ''));
+        if ($buscar !== '') {
+            $where[] = "(COALESCE(v.nombre, COALESCE(NULLIF(u.nombre_completo, ''), u.nombre_usuario, '')) LIKE :buscar
+                        OR COALESCE(v.codigo, u.nombre_usuario, '') LIKE :buscar2)";
+            $params['buscar'] = "%{$buscar}%";
+            $params['buscar2'] = "%{$buscar}%";
+        }
+
+        $sqlWhere = implode(' AND ', $where);
+
+        $filas = $this->db->select(
+            "SELECT f.id_factura, f.codigo, f.fecha, f.hora, f.tipo, f.tipo_pago, f.estado,
+                    f.subtotal, f.total_iva, f.total, f.descuento, f.ganancia,
+                    f.pago_recibido, f.cambio, f.id_turno,
+                    COALESCE(v.nombre, COALESCE(NULLIF(u.nombre_completo, ''), u.nombre_usuario, 'Sin vendedor')) AS vendedor_nombre,
+                    COALESCE(v.codigo, u.nombre_usuario, '') AS vendedor_codigo,
+                    CASE WHEN v.id_vendedor IS NOT NULL THEN 'REGISTRADO' ELSE 'USUARIO' END AS vendedor_tipo,
+                    v.id_vendedor AS id_vendedor_registrado,
+                    u.id_usuario AS id_usuario_vendedor,
+                    COALESCE(NULLIF(c.nombre, ''), 'Consumidor final') AS cliente_nombre,
+                    COALESCE(c.documento, '') AS cliente_documento,
+                    t.id_turno, t.fecha AS turno_fecha, t.estado AS turno_estado,
+                    t.abierto_en, t.cerrado_en, t.base_inicial AS turno_base_inicial,
+                    COALESCE(t.efectivo_contado, 0) AS turno_efectivo_contado,
+                    COALESCE(t.diferencia, 0) AS turno_diferencia,
+                    COALESCE(NULLIF(caj.nombre_completo, ''), caj.nombre_usuario, '') AS cajero_nombre,
+                    caj.nombre_usuario AS cajero_usuario,
+                    cfg.codigo AS turno_codigo, cfg.nombre AS turno_nombre
+             FROM vb_facturas f
+             LEFT JOIN vb_vendedores v ON v.id_vendedor = f.id_vendedor_registrado
+             LEFT JOIN vb_usuarios u ON u.id_usuario = f.id_vendedor
+             LEFT JOIN vb_clientes c ON c.id_cliente = f.id_cliente
+             LEFT JOIN vb_turnos_caja t ON t.id_turno = f.id_turno
+             LEFT JOIN vb_usuarios caj ON caj.id_usuario = t.id_usuario
+             LEFT JOIN vb_turnos_config cfg ON cfg.id_turno_config = t.id_turno_config
+             WHERE {$sqlWhere}
+             ORDER BY f.fecha DESC, f.id_factura DESC",
+            $params
+        );
+
+        $totales = [
+            'facturas'         => 0,
+            'subtotal'         => 0.0,
+            'iva'              => 0.0,
+            'descuento'        => 0.0,
+            'total'            => 0.0,
+            'ganancia'         => 0.0,
+            'pago_recibido'    => 0.0,
+            'cambio'           => 0.0,
+            'vendedores'       => [],
+            'turnos'           => [],
+            'por_metodo_pago'  => [],
+        ];
+
+        $data = [];
+        foreach ($filas as $f) {
+            $f['total'] = (float)$f['total'];
+            $f['subtotal'] = (float)$f['subtotal'];
+            $f['total_iva'] = (float)$f['total_iva'];
+            $f['descuento'] = (float)$f['descuento'];
+            $f['ganancia'] = (float)$f['ganancia'];
+            $f['pago_recibido'] = (float)$f['pago_recibido'];
+            $f['cambio'] = (float)$f['cambio'];
+            $f['turno_base_inicial'] = (float)$f['turno_base_inicial'];
+            $f['turno_efectivo_contado'] = (float)$f['turno_efectivo_contado'];
+            $f['turno_diferencia'] = (float)$f['turno_diferencia'];
+            $f['id_turno'] = $f['id_turno'] !== null ? (int)$f['id_turno'] : null;
+            $f['id_vendedor_registrado'] = $f['id_vendedor_registrado'] !== null ? (int)$f['id_vendedor_registrado'] : null;
+            $f['id_usuario_vendedor'] = $f['id_usuario_vendedor'] !== null ? (int)$f['id_usuario_vendedor'] : null;
+
+            $totales['facturas']++;
+            $totales['subtotal'] += $f['subtotal'];
+            $totales['iva'] += $f['total_iva'];
+            $totales['descuento'] += $f['descuento'];
+            $totales['total'] += $f['total'];
+            $totales['ganancia'] += $f['ganancia'];
+            $totales['pago_recibido'] += $f['pago_recibido'];
+            $totales['cambio'] += $f['cambio'];
+
+            $claveVend = $f['vendedor_tipo'] . ':' . ($f['id_vendedor_registrado'] ?? $f['id_usuario_vendedor'] ?? 0);
+            if (!isset($totales['vendedores'][$claveVend])) {
+                $totales['vendedores'][$claveVend] = [
+                    'nombre'   => $f['vendedor_nombre'],
+                    'codigo'   => $f['vendedor_codigo'],
+                    'tipo'     => $f['vendedor_tipo'],
+                    'facturas' => 0,
+                    'total'    => 0.0,
+                    'ganancia' => 0.0,
+                ];
+            }
+            $totales['vendedores'][$claveVend]['facturas']++;
+            $totales['vendedores'][$claveVend]['total'] += $f['total'];
+            $totales['vendedores'][$claveVend]['ganancia'] += $f['ganancia'];
+
+            $claveTurno = $f['id_turno'] !== null ? (string)$f['id_turno'] : 'SIN';
+            if (!isset($totales['turnos'][$claveTurno])) {
+                $totales['turnos'][$claveTurno] = [
+                    'id_turno'        => $f['id_turno'],
+                    'turno_codigo'    => $f['turno_codigo'],
+                    'turno_nombre'    => $f['turno_nombre'],
+                    'cajero_nombre'   => $f['cajero_nombre'],
+                    'cajero_usuario'  => $f['cajero_usuario'],
+                    'turno_fecha'     => $f['turno_fecha'],
+                    'turno_estado'    => $f['turno_estado'],
+                    'base_inicial'    => $f['turno_base_inicial'],
+                    'facturas'        => 0,
+                    'total'           => 0.0,
+                    'ganancia'        => 0.0,
+                ];
+            }
+            $totales['turnos'][$claveTurno]['facturas']++;
+            $totales['turnos'][$claveTurno]['total'] += $f['total'];
+            $totales['turnos'][$claveTurno]['ganancia'] += $f['ganancia'];
+
+            $metodo = strtoupper(trim((string)$f['tipo_pago'])) ?: 'EFECTIVO';
+            if (!isset($totales['por_metodo_pago'][$metodo])) {
+                $totales['por_metodo_pago'][$metodo] = ['metodo' => $metodo, 'facturas' => 0, 'total' => 0.0];
+            }
+            $totales['por_metodo_pago'][$metodo]['facturas']++;
+            $totales['por_metodo_pago'][$metodo]['total'] += $f['total'];
+
+            $data[] = $f;
+        }
+
+        $totales['vendedores'] = array_values($totales['vendedores']);
+        foreach ($totales['vendedores'] as &$v) {
+            $v['total'] = round($v['total'], 2);
+            $v['ganancia'] = round($v['ganancia'], 2);
+        }
+        unset($v);
+        usort($totales['vendedores'], static fn($a, $b) => $b['total'] <=> $a['total']);
+        $totales['turnos'] = array_values($totales['turnos']);
+        foreach ($totales['turnos'] as &$t) {
+            $t['total'] = round($t['total'], 2);
+            $t['ganancia'] = round($t['ganancia'], 2);
+        }
+        unset($t);
+        $totales['por_metodo_pago'] = array_values($totales['por_metodo_pago']);
+        foreach ($totales['por_metodo_pago'] as &$m) {
+            $m['total'] = round($m['total'], 2);
+        }
+        unset($m);
+
+        foreach (['subtotal', 'iva', 'descuento', 'total', 'ganancia', 'pago_recibido', 'cambio'] as $k) {
+            $totales[$k] = round($totales[$k], 2);
+        }
+
+        $paginacion = $this->paginacion($data, (int)($filtros['pagina'] ?? 1), (int)($filtros['por_pagina'] ?? 10));
+        $paginacionTurnos = $this->paginacion($totales['turnos'], (int)($filtros['pagina_turnos'] ?? 1), (int)($filtros['por_pagina_turnos'] ?? 10));
+        $paginacionVendedores = $this->paginacion($totales['vendedores'], (int)($filtros['pagina_vendedores'] ?? 1), (int)($filtros['por_pagina_vendedores'] ?? 10));
+
+        $dataPagina = array_slice($data, $paginacion['offset'], $paginacion['por_pagina']);
+        $turnosPagina = array_slice($totales['turnos'], $paginacionTurnos['offset'], $paginacionTurnos['por_pagina']);
+        $vendedoresPagina = array_slice($totales['vendedores'], $paginacionVendedores['offset'], $paginacionVendedores['por_pagina']);
+        $totales['turnos'] = $turnosPagina;
+        $totales['vendedores'] = $vendedoresPagina;
+
+        foreach ([$paginacion, $paginacionTurnos, $paginacionVendedores] as &$p) {
+            unset($p['offset']);
+        }
+        unset($p);
+
+        return [
+            'data'                  => $dataPagina,
+            'totales'               => $totales,
+            'paginacion'            => $paginacion,
+            'paginacion_turnos'     => $paginacionTurnos,
+            'paginacion_vendedores' => $paginacionVendedores,
+            'filtros'               => $filtros,
+        ];
+    }
+
+    /**
+     * Calcula la paginación de una lista.
+     *
+     * @param list<mixed> $filas
+     * @return array{pagina: int, por_pagina: int, total: int, total_paginas: int, offset: int}
+     */
+    private function paginacion(array $filas, int $pagina, int $porPagina): array
+    {
+        $total = count($filas);
+        $porPagina = max(1, min(200, $porPagina));
+        $totalPaginas = max(1, (int)ceil($total / $porPagina));
+        $pagina = max(1, min($pagina, $totalPaginas));
+        $offset = ($pagina - 1) * $porPagina;
+
+        return [
+            'pagina'        => $pagina,
+            'por_pagina'    => $porPagina,
+            'total'         => $total,
+            'total_paginas' => $totalPaginas,
+            'offset'        => $offset,
+        ];
+    }
+
+    /**
+     * Reporte contable completo (todas las facturas del filtro) para exportar.
+     *
+     * @param array<string, mixed> $filtros
+     * @return array{data: list<array<string, mixed>>, totales: array<string, mixed>}
+     */
+    public function reporteContableCompleto(array $filtros = []): array
+    {
+        $filtros['pagina'] = 1;
+        $filtros['por_pagina'] = 100000;
+        $filtros['pagina_turnos'] = 1;
+        $filtros['por_pagina_turnos'] = 100000;
+        $filtros['pagina_vendedores'] = 1;
+        $filtros['por_pagina_vendedores'] = 100000;
+        return $this->reporteContable($filtros);
+    }
+
+    /**
+     * Turnos de caja para el filtro del reporte contable.
+     * Si se indica fecha, devuelve los turnos de ese día.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function turnosParaFiltro(?string $fecha = null): array
+    {
+        $where = '';
+        $params = [];
+        if ($fecha !== null && $fecha !== '') {
+            $where = 'WHERE t.fecha = :fecha';
+            $params['fecha'] = $fecha;
+        }
+
+        return $this->db->select(
+            "SELECT t.id_turno, t.fecha, t.estado, t.id_usuario, t.id_turno_config,
+                    COALESCE(NULLIF(u.nombre_completo, ''), u.nombre_usuario, '') AS cajero_nombre,
+                    u.nombre_usuario AS cajero_usuario,
+                    cfg.codigo AS turno_codigo, cfg.nombre AS turno_nombre,
+                    t.base_inicial, t.abierto_en, t.cerrado_en,
+                    (SELECT COUNT(*) FROM vb_facturas f WHERE f.id_turno = t.id_turno AND f.estado IN ('ACTIVA', 'ACTIVO')) AS ventas,
+                    (SELECT COALESCE(SUM(f.total), 0) FROM vb_facturas f WHERE f.id_turno = t.id_turno AND f.estado IN ('ACTIVA', 'ACTIVO')) AS total
+             FROM vb_turnos_caja t
+             LEFT JOIN vb_usuarios u ON u.id_usuario = t.id_usuario
+             LEFT JOIN vb_turnos_config cfg ON cfg.id_turno_config = t.id_turno_config
+             {$where}
+             ORDER BY t.fecha DESC, t.id_turno DESC
+             LIMIT 300",
+            $params
+        );
+    }
+
+    /**
+     * Cajeros (usuarios) para el filtro del reporte contable.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function cajerosParaFiltro(): array
+    {
+        return $this->db->select(
+            "SELECT u.id_usuario, u.nombre_usuario,
+                    COALESCE(NULLIF(u.nombre_completo, ''), u.nombre_usuario) AS nombre
+             FROM vb_usuarios u
+             WHERE u.tipo = 1 OR EXISTS (SELECT 1 FROM vb_turnos_caja t WHERE t.id_usuario = u.id_usuario)
+             ORDER BY nombre ASC"
+        );
+    }
+
+    /**
+     * Vendedores (registrados) para el filtro del reporte contable.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function vendedoresParaFiltro(): array
+    {
+        return $this->db->select(
+            "SELECT id_vendedor, codigo, nombre
+             FROM vb_vendedores
+             ORDER BY activo DESC, nombre ASC"
+        );
+    }
 }

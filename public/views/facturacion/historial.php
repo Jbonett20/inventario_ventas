@@ -3,11 +3,13 @@
         <div class="d-flex align-items-center justify-content-between mb-4">
             <div>
                 <h4 class="fw-bold mb-1"><i class="fas fa-file-invoice text-primary me-2"></i>Historial de Facturas</h4>
-                <p class="text-muted mb-0">Consulta y gestión de todas las facturas</p>
+                <p class="text-muted mb-0" id="historialSubtitulo"><?= \SIG\Middleware\RoleMiddleware::isCajero() ? 'Solo consulta de tus facturas. Las reimpresiones son copias.' : 'Consulta y gestión de todas las facturas' ?></p>
             </div>
             <div class="d-flex gap-2">
+                <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('reportes.exportar')): ?>
                 <a href="<?= $basePath ?>/exportar/csv?sql=<?= urlencode('SELECT f.codigo AS Codigo, f.fecha AS Fecha, c.nombre AS Cliente, f.tipo AS Tipo, f.tipo_pago AS Pago, f.total AS Total, f.estado AS Estado, f.cufe AS CUFE FROM vb_facturas f LEFT JOIN vb_clientes c ON f.id_cliente=c.id_cliente ORDER BY f.id_factura DESC') ?>&nombre=facturas&titulo=Facturas" class="btn btn-outline-success btn-sm rounded-pill"><i class="fas fa-file-excel me-1"></i>Excel</a>
                 <a href="<?= $basePath ?>/exportar/pdf?sql=<?= urlencode('SELECT f.codigo AS Codigo, f.fecha AS Fecha, c.nombre AS Cliente, f.tipo AS Tipo, f.tipo_pago AS Pago, f.total AS Total, f.estado AS Estado FROM vb_facturas f LEFT JOIN vb_clientes c ON f.id_cliente=c.id_cliente ORDER BY f.id_factura DESC') ?>&nombre=facturas&titulo=Facturas" class="btn btn-outline-danger btn-sm rounded-pill"><i class="fas fa-file-pdf me-1"></i>PDF</a>
+                <?php endif; ?>
                 <a href="<?= $basePath ?>/facturacion" class="btn btn-primary rounded-pill px-3"><i class="fas fa-plus me-1"></i>Nueva Factura</a>
             </div>
         </div>
@@ -94,15 +96,21 @@
     <div class="col-md-2 col-4">
         <div class="card border-0 shadow-sm text-center p-2"><small class="text-muted">Facturas</small><strong id="resCantidad">0</strong></div>
     </div>
+    <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.ver_ganancia')): ?>
     <div class="col-md-2 col-4">
         <div class="card border-0 shadow-sm text-center p-2"><small class="text-muted">Electrónicas</small><strong id="resFE">0</strong></div>
     </div>
+    <?php endif; ?>
     <div class="col-md-2 col-4">
         <div class="card border-0 shadow-sm text-center p-2"><small class="text-muted">Efectivo</small><strong id="resEfectivo">$0</strong></div>
     </div>
+    <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.ver_ganancia')): ?>
+    <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.ver_ganancia')): ?>
     <div class="col-md-2 col-4">
         <div class="card border-0 shadow-sm text-center p-2"><small class="text-muted">Ganancia</small><strong id="resGanancia" class="text-success">$0</strong></div>
     </div>
+    <?php endif; ?>
+    <?php endif; ?>
     <div class="col-md-2 col-4">
         <div class="card border-0 shadow-sm text-center p-2"><small class="text-muted">Anuladas</small><strong id="resAnuladas" class="text-danger">0</strong></div>
     </div>
@@ -116,11 +124,11 @@
                 <thead class="table-light">
                     <tr>
                         <th>#</th><th>Fecha</th><th>Cliente</th><th>Vendedor</th><th>Tipo</th><th>Pago</th>
-                        <th>Estado de pago</th><th>Vencimiento</th><th>Total</th><th>Estado</th><th>CUFE</th><th style="width:90px">Acciones</th>
+                        <th>Estado de pago</th><th>Vencimiento</th><th>Total</th><th>Estado</th><?php if (\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.ver_ganancia')): ?><th>CUFE</th><?php endif; ?><th style="width:110px">Acciones</th>
                     </tr>
                 </thead>
                 <tbody id="tbodyFacturas">
-                    <tr><td colspan="12" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>
+                    <tr><td colspan="<?= \SIG\Middleware\RoleMiddleware::hasPermission('facturacion.ver_ganancia') ? 12 : 11 ?>" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -152,6 +160,7 @@
     </div>
 </div>
 
+<?php if (\SIG\Middleware\RoleMiddleware::hasPermission('devoluciones.gestion')): ?>
 <!-- Modal Devolución -->
 <div class="modal fade" id="modalDevolucion" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
@@ -172,8 +181,12 @@
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <script>
+const puedeDevolverFacturas = <?= \SIG\Middleware\RoleMiddleware::hasPermission('devoluciones.gestion') ? 'true' : 'false' ?>;
+const puedeAnularFacturas = <?= \SIG\Middleware\RoleMiddleware::hasPermission('facturacion.anular') ? 'true' : 'false' ?>;
+const puedeVerGananciaFacturas = <?= \SIG\Middleware\RoleMiddleware::hasPermission('facturacion.ver_ganancia') ? 'true' : 'false' ?>;
 let pf = 1;
 let perPageFact = 25;
 
@@ -200,7 +213,9 @@ function cargarFacturas(resetPage) {
     if (resetPage !== false) pf = 1;
     perPageFact = parseInt($('#perPageFact').val(), 10) || 25;
     var f = getFiltros();
-    $('#tbodyFacturas').html('<tr><td colspan="12" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>');
+    $('#tbodyFacturas').html('<tr><td colspan="' + (puedeVerGananciaFacturas ? 12 : 11) + '" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>');
+    $('#modalDetalle').off('hidden.bs.modal.historial').on('hidden.bs.modal.historial', function() { facturaDetalleActual = 0; });
+    $('#modalDetalle').off('hidden.bs.modal.historial').on('hidden.bs.modal.historial', function() { facturaDetalleActual = 0; });
 
     $.getJSON('<?= $basePath ?>/facturacion/listar', f, function(r) {
         if (!r.success) return;
@@ -208,7 +223,7 @@ function cargarFacturas(resetPage) {
         var total = 0, cantFE = 0, totalEf = 0, ganancia = 0, anuladas = 0;
 
         if (!d.data.length) {
-            html = '<tr><td colspan="12" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x d-block mb-2"></i>No hay facturas</td></tr>';
+            html = '<tr><td colspan="' + (puedeVerGananciaFacturas ? 12 : 11) + '" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x d-block mb-2"></i>No hay facturas</td></tr>';
         } else {
             $.each(d.data, function(i, fac) {
                 total += parseFloat(fac.total) || 0;
@@ -252,11 +267,12 @@ function cargarFacturas(resetPage) {
                     '<td><small>' + (fac.fecha_vencimiento || '-') + '</small></td>' +
                     '<td class="fw-bold">$' + formatoNumero(fac.total) + '</td>' +
                     '<td><span class="badge ' + estBadge + '" style="font-size:10px">' + estLabel + '</span></td>' +
-                    '<td>' + cufe + '</td>' +
-                    '<td>' +
+                    (puedeVerGananciaFacturas ? '<td>' + cufe + '</td>' : '') +
+                    '<td class="text-nowrap">' +
                         '<button class="btn btn-sm btn-outline-info me-1" onclick="verDetalle(' + fac.id_factura + ')" title="Ver detalle"><i class="fas fa-eye"></i></button>' +
-                        (fac.estado === 'ACTIVA' && fac.tipo !== 'ELECTRONICA' ? '<button class="btn btn-sm btn-outline-warning me-1" onclick="abrirDevolucion(' + fac.id_factura + ')" title="Devolver productos"><i class="fas fa-undo-alt"></i></button>' : '') +
-                        (fac.estado === 'ACTIVA' && fac.tipo !== 'ELECTRONICA' && !tieneDev ? '<button class="btn btn-sm btn-outline-danger" onclick="anularFactura(' + fac.id_factura + ',' + (fac.codigo||0) + ')" title="Anular"><i class="fas fa-ban"></i></button>' : '') +
+                        '<button class="btn btn-sm btn-outline-secondary me-1" onclick="imprimirFactura(' + fac.id_factura + ')" title="Imprimir copia"><i class="fas fa-print"></i></button>' +
+                        (puedeDevolverFacturas && fac.estado === 'ACTIVA' && fac.tipo !== 'ELECTRONICA' ? '<button class="btn btn-sm btn-outline-warning me-1" onclick="abrirDevolucion(' + fac.id_factura + ')" title="Devolver productos"><i class="fas fa-undo-alt"></i></button>' : '') +
+                        (puedeAnularFacturas && fac.estado === 'ACTIVA' && fac.tipo !== 'ELECTRONICA' && !tieneDev ? '<button class="btn btn-sm btn-outline-danger me-1" onclick="anularFactura(' + fac.id_factura + ',' + (fac.codigo||0) + ')" title="Anular"><i class="fas fa-ban"></i></button>' : '') +
                         (fac.estado === 'ACTIVA' && fac.tipo === 'ELECTRONICA' ? '<span class="badge bg-info text-white" style="font-size:10px;cursor:help" title="Las facturas electrónicas requieren Nota Crédito DIAN para anularse"><i class="fas fa-info-circle me-1"></i>FE activa</span>' : '') +
                     '</td></tr>';
             });
@@ -265,9 +281,9 @@ function cargarFacturas(resetPage) {
 
         $('#resTotal').text('$' + formatoNumero(total));
         $('#resCantidad').text(d.data.length);
-        $('#resFE').text(cantFE);
+        if (puedeVerGananciaFacturas) $('#resFE').text(cantFE);
         $('#resEfectivo').text('$' + formatoNumero(totalEf));
-        $('#resGanancia').text('$' + formatoNumero(ganancia));
+        if (puedeVerGananciaFacturas) $('#resGanancia').text('$' + formatoNumero(ganancia));
         $('#resAnuladas').text(anuladas);
 
         var inicio = d.total === 0 ? 0 : ((d.page - 1) * d.perPage) + 1;
@@ -297,12 +313,16 @@ function limpiarFiltros() {
 
 var facturaDetalleActual = 0;
 
-function imprimirFacturaActual() {
-    if (facturaDetalleActual <= 0) {
+function imprimirFactura(id) {
+    if (id <= 0) {
         PNotify.error({text: 'Seleccione una factura válida antes de imprimir'});
         return;
     }
-    window.open('<?= $basePath ?>/facturacion/pdf/' + facturaDetalleActual, '_blank', 'noopener');
+    window.open('<?= $basePath ?>/facturacion/pdf/' + id, '_blank', 'noopener');
+}
+
+function imprimirFacturaActual() {
+    imprimirFactura(facturaDetalleActual);
 }
 
 function verDetalle(id) {
@@ -311,6 +331,7 @@ function verDetalle(id) {
     $('#detalleBody').html('<div class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x"></i></div>');
 
     $.getJSON('<?= $basePath ?>/facturacion/obtener/' + id, function(r) {
+        if (parseInt(id, 10) !== facturaDetalleActual) return;
         if (!r.success) { $('#detalleBody').html('<div class="alert alert-danger">Error al cargar</div>'); return; }
         var f = r.data;
         var detHtml = '';
@@ -323,6 +344,7 @@ function verDetalle(id) {
         });
 
         $('#detalleBody').html(
+            '<div class="alert alert-secondary py-2"><strong>COPIA</strong> · Documento de consulta. La impresión desde el historial no es el original.</div>' +
             '<div class="row mb-3">' +
                 '<div class="col-md-6"><strong>Factura #:</strong> ' + (f.codigo||'') + '</div>' +
                 '<div class="col-md-6 text-md-end"><strong>Fecha:</strong> ' + f.fecha + ' ' + (f.hora ? f.hora.substring(0,5) : '') + '</div>' +
@@ -340,7 +362,7 @@ function verDetalle(id) {
                 '<div class="col-md-6 text-md-end"><strong>IVA:</strong> $' + formatoNumero(f.total_iva) + '</div>' +
                 (parseFloat(f.descuento||0) > 0 ? '<div class="col-md-6"><strong class="text-danger">Descuento:</strong> -$' + formatoNumero(f.descuento) + '</div>' : '') +
                 '<div class="col-md-6 text-md-end"><strong class="fs-5">TOTAL:</strong> <span class="fs-5 fw-bold text-primary">$' + formatoNumero(f.total) + '</span></div>' +
-                (parseFloat(f.ganancia||0) > 0 ? '<div class="col-12 text-success"><strong>Ganancia:</strong> $' + formatoNumero(f.ganancia) + '</div>' : '') +
+                (puedeVerGananciaFacturas && parseFloat(f.ganancia||0) > 0 ? '<div class="col-12 text-success"><strong>Ganancia:</strong> $' + formatoNumero(f.ganancia) + '</div>' : '') +
             '</div>'
         );
     });

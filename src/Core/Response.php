@@ -17,18 +17,22 @@ class Response
     public static function json(mixed $data, int $status = 200, array $headers = []): void
     {
         self::setSecurityHeaders();
-        http_response_code($status);
-        header('Content-Type: application/json; charset=utf-8');
-        // Los listados deben reflejar siempre el estado actual de la BD
-        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-        header('Pragma: no-cache');
+        if (!defined('SIG_TESTING')) {
+            http_response_code($status);
+            header('Content-Type: application/json; charset=utf-8');
+            // Los listados deben reflejar siempre el estado actual de la BD
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
 
-        foreach ($headers as $key => $value) {
-            header("{$key}: {$value}");
+            foreach ($headers as $key => $value) {
+                header("{$key}: {$value}");
+            }
         }
 
         echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        exit;
+        if (!defined('SIG_TESTING')) {
+            exit;
+        }
     }
 
     /**
@@ -75,9 +79,13 @@ class Response
             $url = $basePath . $url;
         }
 
-        http_response_code($status);
-        header("Location: {$url}");
-        exit;
+        if (!defined('SIG_TESTING')) {
+            http_response_code($status);
+            header("Location: {$url}");
+        }
+        if (!defined('SIG_TESTING')) {
+            exit;
+        }
     }
 
     /**
@@ -127,9 +135,9 @@ class Response
     /**
      * Establecer cabeceras de seguridad
      */
-    public static function setSecurityHeaders(): void
+    private static function setSecurityHeaders(): void
     {
-        if (!headers_sent()) {
+        if (!headers_sent() && !defined('SIG_TESTING')) {
             header('Content-Type: text/html; charset=utf-8');
             header('X-Content-Type-Options: nosniff');
             header('X-Frame-Options: DENY');

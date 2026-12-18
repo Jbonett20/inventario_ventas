@@ -15,7 +15,8 @@ class Inventario
     /** @return array<string, mixed> */
     public function listar(int $page = 1, int $perPage = 25, string $search = ''): array
     {
-        $offset = ($page - 1) * $perPage;
+        $page = max(1, $page);
+        $perPage = max(1, min(100, $perPage));
         $where = 'WHERE p.activo = 1';
         $params = [];
 
@@ -26,6 +27,18 @@ class Inventario
             $params['s1'] = "%{$search}%"; $params['s2'] = "%{$search}%";
             $params['s4'] = "%{$search}%"; $params['s5'] = "%{$search}%"; $params['s6'] = "%{$search}%";
         }
+
+        $total = $this->db->fetchOne(
+            "SELECT COUNT(*) AS total FROM vb_productos p {$where}", $params
+        );
+        $totalRegistros = (int)($total['total'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalRegistros / $perPage));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $offset = ($page - 1) * $perPage;
+        $limitSql = (int)$perPage;
+        $offsetSql = (int)$offset;
 
         $sql = "SELECT p.id_producto, p.codigo, p.descripcion, p.presentacion, p.fraccion,
                        p.valor_compra, p.valor_venta, p.valor_unidad, p.stock_minimo, p.unidad_cerrada,
@@ -44,24 +57,16 @@ class Inventario
                 LEFT JOIN vb_inventario inv ON p.id_producto = inv.id_producto
                 {$where}
                 ORDER BY p.descripcion ASC
-                LIMIT :limit OFFSET :offset";
-
-        $params['limit'] = $perPage;
-        $params['offset'] = $offset;
+                LIMIT {$limitSql} OFFSET {$offsetSql}";
 
         $data = $this->db->select($sql, $params);
 
-        $totalParams = $params;
-        unset($totalParams['limit'], $totalParams['offset']);
-        $total = $this->db->fetchOne(
-            "SELECT COUNT(*) AS total FROM vb_productos p {$where}", $totalParams
-        );
-
         return [
             'data'       => $data,
-            'total'      => (int)($total['total'] ?? 0),
+            'total'      => $totalRegistros,
             'page'       => $page,
-            'totalPages' => ceil(($total['total'] ?? 0) / $perPage),
+            'perPage'    => $perPage,
+            'totalPages' => $totalPages,
         ];
     }
 
@@ -185,20 +190,247 @@ class Inventario
     }
 
     /**
+     * Reporte de inventario y rentabilidad por rango de fechas.
+     * Incluye productos, stock actual, precios, ventas, ganancias y lotes.
+     *
+     * @return array<string, mixed>
+     */
+    public function reportePorFecha(string $desde, string $hasta, int $page = 1, int $perPage = 25, string $search = ''): array
+    {
+        $page = max(1, $page);
+        $perPage = max(1, min(100, $perPage));
+        $search = trim($search);
+        $params = ['desde' => $desde, 'hasta' => $hasta];
+        $paramsProducto = [];
+        $filtroBusqueda = '';
+        if ($search !== '') {
+            $filtroBusqueda = ' AND (p.codigo LIKE :busq1 OR p.descripcion LIKE :busq2)';
+            $paramsProducto['busq1'] = "%{$search}%";
+            $paramsProducto['busq2'] = "%{$search}%";
+        }
+
+        $conteo = $this->db->fetchOne(
+            "SELECT COUNT(*) AS total FROM vb_productos p WHERE p.activo = 1{$filtroBusqueda}",
+            $paramsProducto
+        );
+        $totalRegistros = (int)($conteo['total'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalRegistros / $perPage));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $offset = ($page - 1) * $perPage;
+        $limitSql = (int)$perPage;
+        $offsetSql = (int)$offset;
+
+        $productos = $this->db->select(
+            "SELECT p.id_producto, p.codigo, p.descripcion, p.presentacion,
+                    p.valor_compra, p.valor_venta, p.valor_unidad, p.unidad_cerrada, p.fraccion,
+                    p.unidades_intermedias, p.unidades_por_intermedio, p.nombre_intermedio, p.valor_intermedio,
+                    p.tipo_venta, p.unidad_medida, p.cantidad_por_unidad,
+                    COALESCE(inv.unidad, 0) AS stock_unidad,
+                    COALESCE(inv.fraccion, 0) AS stock_fraccion
+             FROM vb_productos p
+             LEFT JOIN vb_inventario inv ON inv.id_producto = p.id_producto
+             WHERE p.activo = 1{$filtroBusqueda}
+             ORDER BY p.descripcion ASC
+             LIMIT {$limitSql} OFFSET {$offsetSql}",
+            $paramsProducto
+        );
+
+        $ids = array_map(static fn(array $p): int => (int)$p['id_producto'], $productos);
+        $ventasPorProducto = [];
+        $lotesPorProducto = [];
+        $ventasTotales = [];
+        $lotesTotales = 0;
+        $lotesConStock = 0;
+        $lotesVencidos = 0;
+        $lotesProximos = 0;
+        $hoy = date('Y-m-d');
+        $limiteProximo = date('Y-m-d', strtotime('+60 days'));
+
+        if ($ids) {
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $ventas = $this->db->select(
+                "SELECT d.id_producto,
+                        COUNT(DISTINCT f.id_factura) AS facturas,
+                        COALESCE(SUM(d.unidades_inventario), 0) AS unidades_vendidas,
+                        COALESCE(SUM(d.subtotal), 0) AS venta_neta,
+                        COALESCE(SUM(d.iva_valor), 0) AS iva,
+                        COALESCE(SUM(d.total), 0) AS venta_total
+                 FROM vb_detalle_facturas d
+                 JOIN vb_facturas f ON f.id_factura = d.id_factura
+                 WHERE f.fecha BETWEEN ? AND ?
+                   AND f.estado IN ('ACTIVA', 'ACTIVO')
+                   AND d.id_producto IN ({$placeholders})
+                 GROUP BY d.id_producto",
+                array_merge([$desde, $hasta], $ids)
+            );
+            foreach ($ventas as $v) {
+                $ventasPorProducto[(int)$v['id_producto']] = $v;
+            }
+
+            $lotes = $this->db->select(
+                "SELECT l.id_lote, l.id_producto, l.codigo_lote, l.cantidad, l.fecha_vencimiento,
+                        p.descripcion, p.codigo, p.valor_compra, p.valor_venta
+                 FROM vb_lotes l
+                 JOIN vb_productos p ON p.id_producto = l.id_producto
+                 WHERE p.activo = 1 AND l.id_producto IN ({$placeholders})
+                 ORDER BY l.fecha_vencimiento ASC, l.id_lote ASC",
+                $ids
+            );
+            foreach ($lotes as $l) {
+                $idp = (int)$l['id_producto'];
+                $cantidad = (int)$l['cantidad'];
+                $fecha = (string)$l['fecha_vencimiento'];
+                $lotesPorProducto[$idp][] = [
+                    'id_lote' => (int)$l['id_lote'],
+                    'codigo_lote' => (string)$l['codigo_lote'],
+                    'cantidad' => $cantidad,
+                    'fecha_vencimiento' => $fecha,
+                    'estado' => $cantidad <= 0 ? 'AGOTADO' : ($fecha < $hoy ? 'VENCIDO' : ($fecha <= $limiteProximo ? 'PROXIMO' : 'VIGENTE')),
+                ];
+                $lotesTotales++;
+                if ($cantidad > 0) {
+                    $lotesConStock++;
+                    if ($fecha < $hoy) {
+                        $lotesVencidos++;
+                    } elseif ($fecha <= $limiteProximo) {
+                        $lotesProximos++;
+                    }
+                }
+            }
+        }
+
+        $lista = [];
+        $totales = [
+            'productos' => $totalRegistros,
+            'stock_unidades' => 0,
+            'capital_invertido' => 0.0,
+            'capital_venta' => 0.0,
+            'unidades_vendidas' => 0.0,
+            'venta_neta' => 0.0,
+            'iva' => 0.0,
+            'venta_total' => 0.0,
+            'costo_ventas' => 0.0,
+            'ganancia' => 0.0,
+            'lotes' => $lotesTotales,
+            'lotes_con_stock' => $lotesConStock,
+            'lotes_vencidos' => $lotesVencidos,
+            'lotes_proximos' => $lotesProximos,
+        ];
+
+        foreach ($productos as $p) {
+            $idp = (int)$p['id_producto'];
+            $stockUnidad = (int)($p['stock_unidad'] ?? 0);
+            $stockFraccion = (float)($p['stock_fraccion'] ?? 0);
+            $costo = (float)($p['valor_compra'] ?? 0);
+            $venta = (float)($p['valor_venta'] ?? 0);
+            $unidad = (float)($p['valor_unidad'] ?? 0);
+            $v = $ventasPorProducto[$idp] ?? [];
+            $unidadesVendidas = (float)($v['unidades_vendidas'] ?? 0);
+            $ventaNeta = round((float)($v['venta_neta'] ?? 0), 2);
+            $iva = round((float)($v['iva'] ?? 0), 2);
+            $ventaTotal = round((float)($v['venta_total'] ?? 0), 2);
+            $costoVentas = round($unidadesVendidas * $costo, 2);
+            $ganancia = round($ventaNeta - $costoVentas, 2);
+            $margen = $ventaNeta > 0 ? round(($ganancia / $ventaNeta) * 100, 2) : 0.0;
+            $capitalInvertido = round($stockUnidad * $costo, 2);
+            $capitalVenta = round($stockUnidad * $venta, 2);
+
+            $lista[] = [
+                'id_producto' => $idp,
+                'codigo' => (string)$p['codigo'],
+                'descripcion' => (string)$p['descripcion'],
+                'presentacion' => (string)($p['presentacion'] ?? ''),
+                'stock_unidad' => $stockUnidad,
+                'stock_fraccion' => $stockFraccion,
+                'valor_compra' => $costo,
+                'valor_venta' => $venta,
+                'valor_unidad' => $unidad,
+                'unidad_cerrada' => (int)($p['unidad_cerrada'] ?? 1),
+                'unidades_intermedias' => (int)($p['unidades_intermedias'] ?? 0),
+                'unidades_por_intermedio' => (int)($p['unidades_por_intermedio'] ?? 1),
+                'nombre_intermedio' => (string)($p['nombre_intermedio'] ?? ''),
+                'valor_intermedio' => (float)($p['valor_intermedio'] ?? 0),
+                'tipo_venta' => (string)($p['tipo_venta'] ?? 'UNIDAD'),
+                'facturas_vendidas' => (int)($v['facturas'] ?? 0),
+                'unidades_vendidas' => round($unidadesVendidas, 2),
+                'venta_neta' => $ventaNeta,
+                'iva' => $iva,
+                'venta_total' => $ventaTotal,
+                'costo_ventas' => $costoVentas,
+                'ganancia' => $ganancia,
+                'margen' => $margen,
+                'capital_invertido' => $capitalInvertido,
+                'capital_venta' => $capitalVenta,
+                'lotes' => $lotesPorProducto[$idp] ?? [],
+            ];
+
+            $totales['stock_unidades'] += $stockUnidad;
+            $totales['capital_invertido'] += $capitalInvertido;
+            $totales['capital_venta'] += $capitalVenta;
+            $totales['unidades_vendidas'] += $unidadesVendidas;
+            $totales['venta_neta'] += $ventaNeta;
+            $totales['iva'] += $iva;
+            $totales['venta_total'] += $ventaTotal;
+            $totales['costo_ventas'] += $costoVentas;
+            $totales['ganancia'] += $ganancia;
+        }
+
+        foreach (['capital_invertido', 'capital_venta', 'unidades_vendidas', 'venta_neta', 'iva', 'venta_total', 'costo_ventas', 'ganancia'] as $campo) {
+            $totales[$campo] = round($totales[$campo], 2);
+        }
+
+        return [
+            'desde' => $desde,
+            'hasta' => $hasta,
+            'data' => $lista,
+            'total' => $totalRegistros,
+            'page' => $page,
+            'perPage' => $perPage,
+            'totalPages' => $totalPages,
+            'totales' => $totales,
+        ];
+    }
+
+    /**
      * Historial de movimientos de un producto
      */
     /** @return list<array<string, mixed>> */
-    public function movimientos(int $idProducto, int $limit = 20): array
+    public function movimientos(int $idProducto, int $limit = 20, int $page = 1): array
     {
-        return $this->db->select(
+        $limit = max(1, min(100, $limit));
+        $page = max(1, $page);
+        $total = $this->db->fetchOne(
+            "SELECT COUNT(*) AS total FROM vb_movimientos_inventario WHERE id_producto = :id",
+            ['id' => $idProducto]
+        );
+        $totalRegistros = (int)($total['total'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalRegistros / $limit));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $offset = ($page - 1) * $limit;
+        $limitSql = (int)$limit;
+        $offsetSql = (int)$offset;
+
+        $data = $this->db->select(
             "SELECT m.*, u.nombre_usuario
              FROM vb_movimientos_inventario m
              LEFT JOIN vb_usuarios u ON m.id_usuario = u.id_usuario
              WHERE m.id_producto = :id
-             ORDER BY m.created_at DESC
-             LIMIT :lim",
-            ['id' => $idProducto, 'lim' => $limit]
+             ORDER BY m.created_at DESC, m.id_movimiento DESC
+             LIMIT {$limitSql} OFFSET {$offsetSql}",
+            ['id' => $idProducto]
         );
+
+        return [
+            'data'       => $data,
+            'total'      => $totalRegistros,
+            'page'       => $page,
+            'perPage'    => $limit,
+            'totalPages' => $totalPages,
+        ];
     }
 
     /**
@@ -208,8 +440,10 @@ class Inventario
      */
     /** @return list<array<string, mixed>> */
     /** @return array{data: list<array<string, mixed>>, desde: string, hasta: string, totales: array<string, mixed>} */
-    public function movimientosPorFecha(string $desde, string $hasta, string $tipo = 'TODOS', int $idProducto = 0): array
+    public function movimientosPorFecha(string $desde, string $hasta, string $tipo = 'TODOS', int $idProducto = 0, int $page = 1, int $perPage = 25): array
     {
+        $page = max(1, $page);
+        $perPage = max(1, min(100, $perPage));
         $where  = ['DATE(m.created_at) BETWEEN :desde AND :hasta'];
         $params = ['desde' => $desde, 'hasta' => $hasta];
 
@@ -225,6 +459,22 @@ class Inventario
 
         $sqlWhere = 'WHERE ' . implode(' AND ', $where);
 
+        $conteo = $this->db->fetchOne(
+            "SELECT COUNT(*) AS total
+             FROM vb_movimientos_inventario m
+             JOIN vb_productos p ON m.id_producto = p.id_producto
+             {$sqlWhere}",
+            $params
+        );
+        $totalRegistros = (int)($conteo['total'] ?? 0);
+        $totalPages = max(1, (int)ceil($totalRegistros / $perPage));
+        if ($page > $totalPages) {
+            $page = $totalPages;
+        }
+        $offset = ($page - 1) * $perPage;
+        $limitSql = (int)$perPage;
+        $offsetSql = (int)$offset;
+
         $rows = $this->db->select(
             "SELECT m.*, p.codigo, p.descripcion, p.presentacion, p.unidad_cerrada,
                     p.valor_compra, p.valor_venta, u.nombre_usuario
@@ -233,19 +483,27 @@ class Inventario
              LEFT JOIN vb_usuarios u ON m.id_usuario = u.id_usuario
              {$sqlWhere}
              ORDER BY m.created_at DESC, m.id_movimiento DESC
-             LIMIT 1000",
+             LIMIT {$limitSql} OFFSET {$offsetSql}",
             $params
         );
 
         $totales = [
-            'registros' => count($rows),
+            'registros' => $totalRegistros,
             'unidad'    => 0,
             'fraccion'  => 0,
             'valor'     => 0.0,
             'porTipo'   => [],
         ];
 
-        foreach ($rows as $r) {
+        $totalesRows = $this->db->select(
+            "SELECT m.tipo, m.unidad, m.fraccion, p.unidad_cerrada, p.valor_compra
+             FROM vb_movimientos_inventario m
+             JOIN vb_productos p ON m.id_producto = p.id_producto
+             {$sqlWhere}",
+            $params
+        );
+
+        foreach ($totalesRows as $r) {
             $u = (int)$r['unidad'];
             $f = (int)$r['fraccion'];
             $undCerrada = max(1, (int)($r['unidad_cerrada'] ?? 1));
@@ -267,10 +525,14 @@ class Inventario
         $totales['valor'] = round($totales['valor'], 2);
 
         return [
-            'data'    => $rows,
-            'desde'   => $desde,
-            'hasta'   => $hasta,
-            'totales' => $totales,
+            'data'       => $rows,
+            'desde'      => $desde,
+            'hasta'      => $hasta,
+            'total'      => $totalRegistros,
+            'page'       => $page,
+            'perPage'    => $perPage,
+            'totalPages' => $totalPages,
+            'totales'    => $totales,
         ];
     }
 }

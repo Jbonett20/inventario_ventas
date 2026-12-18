@@ -25,6 +25,10 @@ class ProductoController
      */
     public function index(Request $request): string
     {
+        if (!RoleMiddleware::hasPermission('productos.crear')) {
+            Response::error('No tienes permiso para administrar productos.', 403);
+            return '';
+        }
         $page   = (int)($request->get('page', 1));
         $search = $request->get('search', '');
         $catalogos = $this->productoModel->obtenerCatalogos();
@@ -49,6 +53,12 @@ class ProductoController
         $search  = $request->get('search', '');
         $estado  = (string)$request->get('estado', 'ACTIVOS');
         $result  = $this->productoModel->listar($page, $perPage, $search, $estado);
+        if (!RoleMiddleware::hasPermission('inventario.ver')) {
+            foreach ($result['data'] as &$producto) {
+                unset($producto['valor_compra'], $producto['rentabilidad']);
+            }
+            unset($producto);
+        }
 
         Response::success($result);
     }
@@ -61,6 +71,12 @@ class ProductoController
         $page   = (int)($request->get('page', 1));
         $search = $request->get('search', '');
         $result = $this->productoModel->listarPos($page, 25, $search);
+        if (!RoleMiddleware::hasPermission('inventario.ver')) {
+            foreach ($result['data'] as &$producto) {
+                unset($producto['valor_compra'], $producto['rentabilidad']);
+            }
+            unset($producto);
+        }
 
         Response::success($result);
     }
@@ -77,6 +93,12 @@ class ProductoController
         }
 
         $productos = $this->productoModel->buscar($query);
+        if (!RoleMiddleware::hasPermission('inventario.ver')) {
+            foreach ($productos as &$producto) {
+                unset($producto['valor_compra'], $producto['rentabilidad']);
+            }
+            unset($producto);
+        }
         Response::success($productos);
     }
 
@@ -91,6 +113,9 @@ class ProductoController
         if (!$producto) {
             Response::error('Producto no encontrado', 404);
         }
+        if (!RoleMiddleware::hasPermission('inventario.ver')) {
+            unset($producto['valor_compra'], $producto['rentabilidad']);
+        }
 
         Response::success($producto);
     }
@@ -101,6 +126,10 @@ class ProductoController
      */
     public function store(Request $request): void
     {
+        if (!RoleMiddleware::hasPermission('productos.crear')) {
+            Response::error('No tienes permiso para administrar productos.', 403);
+            return;
+        }
         $data = $request->json() ?: $request->all();
         $id   = (int)($data['id_producto'] ?? 0);
 
@@ -149,6 +178,10 @@ class ProductoController
      */
     public function delete(Request $request): void
     {
+        if (!RoleMiddleware::hasPermission('productos.eliminar')) {
+            Response::error('No tienes permiso para eliminar productos.', 403);
+            return;
+        }
         $id = (int)($request->json()['id_producto'] ?? $request->post('id_producto', 0));
 
         if ($id <= 0) {
@@ -241,6 +274,10 @@ class ProductoController
      */
     public function catalogos(Request $request): void
     {
+        if (!RoleMiddleware::hasPermission('productos.crear')) {
+            Response::error('No tienes permiso para administrar catálogos de productos.', 403);
+            return;
+        }
         $catalogos = $this->productoModel->obtenerCatalogos();
         Response::success($catalogos);
     }
