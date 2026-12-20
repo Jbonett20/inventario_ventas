@@ -183,6 +183,24 @@ class FacturaController
         }
 
         try {
+            $descuentoCodigo = strtoupper(trim((string)($data['descuento_codigo'] ?? '')));
+            $productosDescuento = [];
+            if ($descuentoCodigo !== '') {
+                // Base del descuento: subtotal neto de cada línea del carrito.
+                foreach ($data['detalles'] as $det) {
+                    if (!is_array($det)) {
+                        continue;
+                    }
+                    $sub = round((float)($det['subtotal'] ?? 0), 2);
+                    if ($sub > 0) {
+                        $productosDescuento[] = [
+                            'id_producto' => (int)($det['id_producto'] ?? 0),
+                            'subtotal'    => $sub,
+                        ];
+                    }
+                }
+            }
+
             $result = $this->model->crear(
                 [
                     'id_cliente'   => $idCliente,
@@ -190,6 +208,8 @@ class FacturaController
                     'venta_credito' => filter_var($data['venta_credito'] ?? false, FILTER_VALIDATE_BOOLEAN),
                     'fecha_vencimiento' => $data['fecha_vencimiento'] ?? null,
                     'descuento'    => RoleMiddleware::hasPermission('facturacion.descuento') ? (float)($data['descuento'] ?? 0) : 0,
+                    'descuento_codigo' => $descuentoCodigo,
+                    'productos_descuento' => $productosDescuento,
                     'pago_recibido'=> (float)($data['pago_recibido'] ?? 0),
                     'pagos'        => is_array($data['pagos'] ?? null) ? $data['pagos'] : null,
                     'tipo'         => $data['tipo'] ?? 'NORMAL',
@@ -389,7 +409,8 @@ class FacturaController
         $html .= '<tr><td>Subtotal:</td><td style="text-align:right">$' . number_format($factura['subtotal'] ?? 0, 0, ',', '.') . '</td></tr>';
         $html .= '<tr><td>IVA:</td><td style="text-align:right">$' . number_format($factura['total_iva'] ?? 0, 0, ',', '.') . '</td></tr>';
         if (($factura['descuento'] ?? 0) > 0) {
-            $html .= '<tr><td style="color:#c00">Descuento:</td><td style="text-align:right;color:#c00">-$' . number_format($factura['descuento'], 0, ',', '.') . '</td></tr>';
+            $etiquetaDesc = 'Descuento' . (!empty($factura['descuento_codigo']) ? ' (' . htmlspecialchars((string)$factura['descuento_codigo'], ENT_QUOTES, 'UTF-8') . ')' : '') . ':';
+            $html .= '<tr><td style="color:#c00">' . $etiquetaDesc . '</td><td style="text-align:right;color:#c00">-$' . number_format($factura['descuento'], 0, ',', '.') . '</td></tr>';
         }
         $html .= '<tr class="total-row"><td>TOTAL:</td><td style="text-align:right">$' . number_format($factura['total'] ?? 0, 0, ',', '.') . '</td></tr>';
 

@@ -360,7 +360,7 @@ function verDetalle(id) {
             '<hr>' +
             '<div class="row"><div class="col-md-6"><strong>Subtotal:</strong> $' + formatoNumero(f.subtotal) + '</div>' +
                 '<div class="col-md-6 text-md-end"><strong>IVA:</strong> $' + formatoNumero(f.total_iva) + '</div>' +
-                (parseFloat(f.descuento||0) > 0 ? '<div class="col-md-6"><strong class="text-danger">Descuento:</strong> -$' + formatoNumero(f.descuento) + '</div>' : '') +
+                (parseFloat(f.descuento||0) > 0 ? '<div class="col-md-6"><strong class="text-danger">Descuento' + (f.descuento_codigo ? ' (' + escHtml(f.descuento_codigo) + ')' : '') + ':</strong> -$' + formatoNumero(f.descuento) + '</div>' : '') +
                 '<div class="col-md-6 text-md-end"><strong class="fs-5">TOTAL:</strong> <span class="fs-5 fw-bold text-primary">$' + formatoNumero(f.total) + '</span></div>' +
                 (puedeVerGananciaFacturas && parseFloat(f.ganancia||0) > 0 ? '<div class="col-12 text-success"><strong>Ganancia:</strong> $' + formatoNumero(f.ganancia) + '</div>' : '') +
             '</div>'

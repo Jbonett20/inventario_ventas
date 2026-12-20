@@ -492,6 +492,12 @@
                     <span class="nav-text">Configuración de Turnos</span>
                 </a>
             </li>
+            <li class="nav-item">
+                <a href="<?= $basePath ?>/descuentos/configuracion" class="nav-link">
+                    <i class="fas fa-tags"></i>
+                    <span class="nav-text">Configuración de Descuentos</span>
+                </a>
+            </li>
             <?php endif; ?>
 
             <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('configuracion.ver')): ?>

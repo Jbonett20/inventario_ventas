@@ -273,7 +273,7 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
                     <span id="lblIva">$0</span>
                 </div>
                 <div class="d-flex justify-content-between mb-2" id="descuentoRow" style="display:none;">
-                    <span class="text-danger">Descuento</span>
+                    <span class="text-danger">Descuento <small class="text-muted" id="lblDescuentoNombre"></small></span>
                     <span class="text-danger" id="lblDescuento">-$0</span>
                 </div>
                 <hr>
@@ -352,11 +352,22 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
                     <span class="fw-bold fs-5 text-danger" id="lblFalta">$0</span>
                 </div>
 
-                <!-- Descuento (permiso independiente) -->
+                <!-- Descuento por código configurado por el administrador -->
+                <div id="descuentoCodigoWrap" class="mb-2" style="display:none;">
+                    <label class="form-label small fw-semibold mb-1"><i class="fas fa-tag me-1 text-danger"></i>Código de descuento <small class="text-muted fw-normal">(opcional)</small></label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" class="form-control text-uppercase" id="descuentoCodigo" maxlength="30" placeholder="Ingresa el código" autocomplete="off">
+                        <button class="btn btn-outline-danger" type="button" id="btnAplicarDescuento" onclick="aplicarCodigoDescuento()">Aplicar</button>
+                        <button class="btn btn-outline-secondary" type="button" id="btnQuitarDescuento" onclick="quitarDescuentoCodigo()" style="display:none;" title="Quitar descuento"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="small mt-1" id="descuentoCodigoMsg"></div>
+                </div>
+
+                <!-- Descuento manual (permiso independiente) -->
                 <?php if ($puedeDescuento ?? false): ?>
                 <div class="mb-2">
                     <a href="#" class="small text-decoration-none" onclick="toggleDescuento();return false;">
-                        <i class="fas fa-tag me-1"></i>Agregar descuento
+                        <i class="fas fa-tag me-1"></i>Agregar descuento manual
                     </a>
                     <div id="descuentoInput" style="display:none;" class="mt-2">
                         <div class="input-group">
@@ -1301,14 +1312,24 @@ function actualizarCarrito() {
     $('#thColIntermedia').toggleClass('d-none', !hayPastillas);
     $('#thColUnidades').toggleClass('d-none', !haySueltas && !hayPastillas);
 
-    var descuento = <?= ($puedeDescuento ?? false) ? 'true' : 'false' ?> ? (parseFloat($('#descuentoValor').val()) || 0) : 0;
+    var descuentoManual = <?= ($puedeDescuento ?? false) ? 'true' : 'false' ?> ? (parseFloat($('#descuentoValor').val()) || 0) : 0;
+    var descuento = descuentoManual + descuentoAplicado.monto;
     var totalFinal = total - descuento;
-    
+
+    if (descuentoAplicado.monto > 0 || descuentoManual > 0) {
+        $('#descuentoRow').show();
+        $('#lblDescuento').text('-$' + formatoNumero(descuento));
+        $('#lblDescuentoNombre').text(descuentoAplicado.nombre ? '(' + descuentoAplicado.nombre + ')' : '');
+    } else {
+        $('#descuentoRow').hide();
+    }
+
     $('#lblSubtotal').text('$' + formatoNumero(subtotal));
     $('#lblIva').text('$' + formatoNumero(totalIva));
     $('#lblTotal').text('$' + formatoNumero(totalFinal > 0 ? totalFinal : 0));
 
     calcularCambio();
+    programarRevalidacionDescuento();
 }
 
 function cambiarCantidad(id, val, tipo) {
@@ -1647,6 +1668,7 @@ function seleccionarCliente(id, nombre, tipoDoc, doc) {
     $('#clienteDoc').text(tipoDoc + ': ' + doc);
     $('#busquedaCliente').hide();
     calcularCambio();
+    programarRevalidacionDescuento();
 }
 
 // ===== VENDEDOR DE LA VENTA =====
@@ -1746,6 +1768,130 @@ function toggleDescuento() {
 $(document).on('change', '#descuentoValor', function() { actualizarCarrito(); });
 $(document).on('keyup', '#descuentoValor', function() { actualizarCarrito(); });
 
+// ===== DESCUENTO POR CÓDIGO CONFIGURADO =====
+var descuentoAplicado = { codigo: '', nombre: '', monto: 0, id_descuento: null };
+
+function descuentoVigenteHay() {
+    return $('#descuentoCodigoWrap').is(':visible');
+}
+
+function cargarDescuentosVigentes() {
+    $.getJSON(BASE_URL + '/descuentos/vigentes', function(r) {
+        if (r.success && r.data && r.data.length) {
+            $('#descuentoCodigoWrap').show();
+        } else {
+            $('#descuentoCodigoWrap').hide();
+            if (descuentoAplicado.monto > 0) { limpiarDescuentoAplicado(); }
+        }
+    });
+}
+
+function productosParaDescuento() {
+    var lista = [];
+    $.each(carrito, function(i, p) {
+        var sub = subtotalLinea(p);
+        if (sub > 0) lista.push({ id_producto: p.id_producto, subtotal: sub });
+    });
+    return lista;
+}
+
+function aplicarCodigoDescuento() {
+    var codigo = ($('#descuentoCodigo').val() || '').trim().toUpperCase();
+    if (codigo === '') { PNotify.error({ text: 'Ingresa un código de descuento' }); return; }
+    if (!carrito.length) { PNotify.error({ text: 'Agrega productos al carrito antes de aplicar el descuento' }); return; }
+
+    var payload = {
+        codigo: codigo,
+        id_cliente: parseInt($('#id_cliente').val(), 10) || 0,
+        productos: productosParaDescuento()
+    };
+    $.ajax({
+        url: BASE_URL + '/descuentos/validar',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify(payload),
+        success: function(r) {
+            if (!r.success) { PNotify.error({ text: r.message || 'Código no válido' }); return; }
+            var d = r.data || {};
+            if (!d.valido) {
+                $('#descuentoCodigoMsg').html('<span class="text-danger"><i class="fas fa-times-circle me-1"></i>' + escHtml2(d.mensaje || 'Código no válido') + '</span>');
+                PNotify.error({ text: d.mensaje || 'Código no válido' });
+                return;
+            }
+            descuentoAplicado = {
+                codigo: d.descuento.codigo,
+                nombre: d.descuento.nombre,
+                monto: parseFloat(d.monto) || 0,
+                id_descuento: d.descuento.id_descuento
+            };
+            $('#descuentoCodigoMsg').html('<span class="text-success"><i class="fas fa-check-circle me-1"></i>' + escHtml2(d.descuento.nombre) + ' · -$' + formatoNumero(descuentoAplicado.monto) + '</span>');
+            $('#btnQuitarDescuento').show();
+            actualizarCarrito();
+        },
+        error: function(xhr) {
+            PNotify.error({ text: (xhr.responseJSON && xhr.responseJSON.message) || 'No se pudo validar el descuento' });
+        }
+    });
+}
+
+function limpiarDescuentoAplicado() {
+    descuentoAplicado = { codigo: '', nombre: '', monto: 0, id_descuento: null };
+    $('#descuentoCodigo').val('');
+    $('#descuentoCodigoMsg').html('');
+    $('#btnQuitarDescuento').hide();
+}
+
+function quitarDescuentoCodigo() {
+    limpiarDescuentoAplicado();
+    actualizarCarrito();
+}
+
+// Si el descuento aplicado deja de aplicar al cambiar el carrito o el cliente, se revalida.
+var timerRevalDesc = null;
+function programarRevalidacionDescuento() {
+    if (!descuentoAplicado.codigo) return;
+    clearTimeout(timerRevalDesc);
+    timerRevalDesc = setTimeout(revalidarDescuentoAplicado, 350);
+}
+
+function revalidarDescuentoAplicado() {
+    if (!descuentoAplicado.codigo) return;
+    if (!carrito.length) { limpiarDescuentoAplicado(); return; }
+    var payload = {
+        codigo: descuentoAplicado.codigo,
+        id_cliente: parseInt($('#id_cliente').val(), 10) || 0,
+        productos: productosParaDescuento()
+    };
+    $.ajax({
+        url: BASE_URL + '/descuentos/validar',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify(payload),
+        success: function(r) {
+            if (r.success && r.data && r.data.valido) {
+                descuentoAplicado.monto = parseFloat(r.data.monto) || 0;
+                $('#descuentoCodigoMsg').html('<span class="text-success"><i class="fas fa-check-circle me-1"></i>' + escHtml2(descuentoAplicado.nombre) + ' · -$' + formatoNumero(descuentoAplicado.monto) + '</span>');
+            } else {
+                var msg = (r.data && r.data.mensaje) || 'El descuento ya no aplica';
+                limpiarDescuentoAplicado();
+                $('#descuentoCodigoMsg').html('<span class="text-warning"><i class="fas fa-exclamation-triangle me-1"></i>' + escHtml2(msg) + '</span>');
+            }
+            actualizarCarrito();
+        }
+    });
+}
+
+$(document).on('keydown', '#descuentoCodigo', function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); aplicarCodigoDescuento(); }
+});
+
+$(function() {
+    cargarDescuentosVigentes();
+    setInterval(function() {
+        if (carrito.length === 0) { cargarDescuentosVigentes(); }
+    }, 120000);
+});
+
 // ===== FACTURAR =====
 function facturar(tipo) {
     if (!<?= $puedeOperar ? 'true' : 'false' ?>) {
@@ -1813,7 +1959,13 @@ function facturar(tipo) {
     // El descuento se toma de lo que queda por cobrar; si ya se registraron
     // pagos por el total sin descuento, se ajusta el último pago para que
     // el cliente no pague de más (y la ganancia no quede inflada).
-    var descuentoVenta = <?= ($puedeDescuento ?? false) ? 'true' : 'false' ?> ? (parseFloat($('#descuentoValor').val()) || 0) : 0;
+    var descuentoVenta = (<?= ($puedeDescuento ?? false) ? 'true' : 'false' ?> ? (parseFloat($('#descuentoValor').val()) || 0) : 0) + descuentoAplicado.monto;
+    if (descuentoAplicado.monto > 0) {
+        // El descuento por código se recalcula con el carrito final antes de facturar.
+        var sumaDesc = 0;
+        $.each(productosParaDescuento(), function(i, p) { sumaDesc += p.subtotal; });
+        if (sumaDesc <= 0) { PNotify.error({ text: 'El descuento aplicado ya no es válido para este carrito' }); return; }
+    }
     if (descuentoVenta > 0) {
         var sumaPagos = totalPagado();
         if (sumaPagos > totalPagar + 0.009) {
@@ -1839,6 +1991,7 @@ function facturar(tipo) {
         pagos: pagos,
         pago_recibido: totalPagado(),
         descuento: descuentoVenta,
+        descuento_codigo: descuentoAplicado.codigo || null,
         tipo: tipo,
         id_vendedor_registrado: parseInt($('#id_vendedor_registrado').val()) || null,
         detalles: detalles
@@ -1857,6 +2010,7 @@ function facturar(tipo) {
                 var idFactura = r.data.id_factura;
                 PNotify.success({ text: 'Factura #' + r.data.codigo + ' creada' });
                 $('#descuentoValor').val(0);
+                limpiarDescuentoAplicado();
 
                 // Si es FE, enviar a DIAN
                 if (tipo === 'ELECTRONICA' && r.data.fe_pendiente) {

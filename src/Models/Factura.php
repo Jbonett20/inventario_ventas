@@ -197,7 +197,22 @@ class Factura
         if (!is_finite($descuento) || $descuento < 0) {
             throw new \RuntimeException('El descuento no es válido.');
         }
-        if ($descuento > 0 && !\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.descuento')) {
+        $descuentoCodigo = strtoupper(trim((string)($data['descuento_codigo'] ?? '')));
+        $descuentoConfig = null;
+        if ($descuentoCodigo !== '') {
+            // El descuento por código lo configura el administrador: se valida
+            // contra el carrito real y el monto se recalcula en el servidor.
+            $descuentoConfig = (new Descuento())->validarCodigo($descuentoCodigo, [
+                'id_cliente' => (int)($data['id_cliente'] ?? 0),
+                'productos'  => $data['productos_descuento'] ?? [],
+            ]);
+            if (!$descuentoConfig['valido']) {
+                throw new \RuntimeException($descuentoConfig['mensaje']);
+            }
+            $descuento = round((float)$descuentoConfig['monto'], 2);
+        }
+        if ($descuento > 0 && $descuentoConfig === null
+            && !\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.descuento')) {
             throw new \RuntimeException('No tienes permiso para aplicar descuentos.');
         }
 
@@ -350,11 +365,11 @@ class Factura
                 "INSERT INTO vb_facturas 
                     (uuid, codigo, id_empresa, id_cliente, id_vendedor, id_vendedor_registrado,
                      id_turno, fecha, hora, tipo, tipo_pago,
-                     subtotal, total_iva, total, pago_recibido, cambio, descuento, ganancia, estado)
+                     subtotal, total_iva, total, pago_recibido, cambio, descuento, id_descuento, descuento_codigo, ganancia, estado)
                  VALUES 
                     (:uuid, :cod, 1, :cli, :vend, :vendreg, :turno,
                      :fecha, :hora, :tipo, :tpago,
-                     :sub, :iva, :total, :pago, :cambio, :desc, :gan, 'ACTIVA')",
+                     :sub, :iva, :total, :pago, :cambio, :desc, :idesc, :desccod, :gan, 'ACTIVA')",
                 [
                     'uuid'  => \SIG\Helpers\Security::generateUUID(),
                     'cod'   => $codigo,
@@ -372,6 +387,8 @@ class Factura
                     'pago'  => $pagoRecibido,
                     'cambio'=> $cambio,
                     'desc'  => $descuento,
+                    'idesc' => $descuentoConfig !== null ? (int)$descuentoConfig['descuento']['id_descuento'] : null,
+                    'desccod' => $descuentoConfig !== null ? $descuentoCodigo : null,
                     'gan'   => $totalGanancia,
                 ]
             );
