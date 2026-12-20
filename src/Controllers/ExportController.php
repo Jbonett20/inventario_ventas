@@ -94,33 +94,17 @@ class ExportController
         }
 
         // Generar HTML de la tabla
-        $html = '<h2 style="text-align:center;color:#333;font-family:sans-serif">' . htmlspecialchars($titulo) . '</h2>';
-        $html .= '<p style="text-align:center;color:#999;font-size:12px">Generado: ' . date('d/m/Y H:i') . '</p>';
-        $html .= '<hr>';
-        $html .= '<table border="1" cellpadding="6" cellspacing="0" style="width:100%;border-collapse:collapse;font-family:sans-serif;font-size:12px">';
+        $cabecera = '<h2 style="text-align:center;color:#333;font-family:sans-serif">' . htmlspecialchars($titulo) . '</h2>'
+            . '<p style="text-align:center;color:#999;font-size:12px">Generado: ' . date('d/m/Y H:i') . '</p>'
+            . '<hr>'
+            . '<table border="1" cellpadding="6" cellspacing="0" style="width:100%;border-collapse:collapse;font-family:sans-serif;font-size:12px">';
 
-        if (!empty($data)) {
-            $html .= '<thead><tr style="background:#764ba2;color:#fff">';
-            foreach (array_keys($data[0]) as $col) {
-                $html .= '<th>' . htmlspecialchars($col) . '</th>';
-            }
-            $html .= '</tr></thead><tbody>';
-
-            foreach ($data as $row) {
-                $html .= '<tr>';
-                foreach ($row as $val) {
-                    $html .= '<td>' . htmlspecialchars((string)$val) . '</td>';
-                }
-                $html .= '</tr>';
-            }
-            $html .= '</tbody>';
-        } else {
-            $html .= '<tr><td style="text-align:center;padding:30px;color:#999">No hay datos</td></tr>';
-        }
-
-        $html .= '</table>';
-
-        // Generar PDF con mpdf
+        // Generar PDF con mpdf. Se escribe en bloques para no superar el
+        // límite de PCRE (pcre.backtrack_limit) con consultas grandes.
+        // mPDF consume mucha memoria con miles de filas: se amplía el límite
+        // y se libera la memoria del proceso al terminar.
+        @ini_set('memory_limit', '1024M');
+        @set_time_limit(300);
         try {
             $mpdf = new \Mpdf\Mpdf([
                 'mode'          => 'utf-8',
@@ -131,7 +115,40 @@ class ExportController
                 'format'        => 'A4-L', // Landscape
             ]);
             $mpdf->SetTitle($titulo);
-            $mpdf->WriteHTML($html);
+            $mpdf->WriteHTML($cabecera);
+
+            if (!empty($data)) {
+                $thead = '<thead><tr style="background:#764ba2;color:#fff">';
+                foreach (array_keys($data[0]) as $col) {
+                    $thead .= '<th>' . htmlspecialchars($col) . '</th>';
+                }
+                $thead .= '</tr></thead><tbody>';
+                $mpdf->WriteHTML($thead);
+
+                $lote = '';
+                $filas = 0;
+                foreach ($data as $row) {
+                    $lote .= '<tr>';
+                    foreach ($row as $val) {
+                        $lote .= '<td>' . htmlspecialchars((string)$val) . '</td>';
+                    }
+                    $lote .= '</tr>';
+                    $filas++;
+                    if ($filas >= 200) {
+                        $mpdf->WriteHTML($lote);
+                        $lote = '';
+                        $filas = 0;
+                    }
+                }
+                if ($lote !== '') {
+                    $mpdf->WriteHTML($lote);
+                }
+                $mpdf->WriteHTML('</tbody>');
+            } else {
+                $mpdf->WriteHTML('<tr><td style="text-align:center;padding:30px;color:#999">No hay datos</td></tr>');
+            }
+
+            $mpdf->WriteHTML('</table>');
             $mpdf->Output($nombre . '_' . date('Y-m-d') . '.pdf', 'D');
         } catch (\Throwable $e) {
             Response::error('Error al generar el PDF: ' . $e->getMessage(), 500);

@@ -8,7 +8,7 @@
             <div class="d-flex gap-2">
                 <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('reportes.exportar')): ?>
                 <a href="<?= $basePath ?>/exportar/csv?sql=<?= urlencode('SELECT f.codigo AS Codigo, f.fecha AS Fecha, c.nombre AS Cliente, f.tipo AS Tipo, f.tipo_pago AS Pago, f.total AS Total, f.estado AS Estado, f.cufe AS CUFE FROM vb_facturas f LEFT JOIN vb_clientes c ON f.id_cliente=c.id_cliente ORDER BY f.id_factura DESC') ?>&nombre=facturas&titulo=Facturas" class="btn btn-outline-success btn-sm rounded-pill"><i class="fas fa-file-excel me-1"></i>Excel</a>
-                <a href="<?= $basePath ?>/exportar/pdf?sql=<?= urlencode('SELECT f.codigo AS Codigo, f.fecha AS Fecha, c.nombre AS Cliente, f.tipo AS Tipo, f.tipo_pago AS Pago, f.total AS Total, f.estado AS Estado FROM vb_facturas f LEFT JOIN vb_clientes c ON f.id_cliente=c.id_cliente ORDER BY f.id_factura DESC') ?>&nombre=facturas&titulo=Facturas" class="btn btn-outline-danger btn-sm rounded-pill"><i class="fas fa-file-pdf me-1"></i>PDF</a>
+                <a href="<?= $basePath ?>/exportar/pdf?sql=<?= urlencode('SELECT f.codigo AS Codigo, f.fecha AS Fecha, c.nombre AS Cliente, f.tipo AS Tipo, f.tipo_pago AS Pago, f.total AS Total, f.estado AS Estado FROM vb_facturas f LEFT JOIN vb_clientes c ON f.id_cliente=c.id_cliente ORDER BY f.id_factura DESC LIMIT 2000') ?>&nombre=facturas&titulo=Facturas" class="btn btn-outline-danger btn-sm rounded-pill"><i class="fas fa-file-pdf me-1"></i>PDF</a>
                 <?php endif; ?>
                 <a href="<?= $basePath ?>/facturacion" class="btn btn-primary rounded-pill px-3"><i class="fas fa-plus me-1"></i>Nueva Factura</a>
             </div>
@@ -360,7 +360,7 @@ function verDetalle(id) {
             '<hr>' +
             '<div class="row"><div class="col-md-6"><strong>Subtotal:</strong> $' + formatoNumero(f.subtotal) + '</div>' +
                 '<div class="col-md-6 text-md-end"><strong>IVA:</strong> $' + formatoNumero(f.total_iva) + '</div>' +
-                (parseFloat(f.descuento||0) > 0 ? '<div class="col-md-6"><strong class="text-danger">Descuento:</strong> -$' + formatoNumero(f.descuento) + '</div>' : '') +
+                (parseFloat(f.descuento||0) > 0 ? '<div class="col-md-6"><strong class="text-danger">Descuento' + (f.descuento_codigo ? ' (' + escHtml(f.descuento_codigo) + ')' : '') + ':</strong> -$' + formatoNumero(f.descuento) + '</div>' : '') +
                 '<div class="col-md-6 text-md-end"><strong class="fs-5">TOTAL:</strong> <span class="fs-5 fw-bold text-primary">$' + formatoNumero(f.total) + '</span></div>' +
                 (puedeVerGananciaFacturas && parseFloat(f.ganancia||0) > 0 ? '<div class="col-12 text-success"><strong>Ganancia:</strong> $' + formatoNumero(f.ganancia) + '</div>' : '') +
             '</div>'

@@ -260,6 +260,14 @@ $router->post('/turnos/configuracion/abrir',    'ConfigTurnosController@abrir', 
 $router->post('/turnos/configuracion/pausar',   'ConfigTurnosController@pausar', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
 $router->post('/turnos/configuracion/reanudar', 'ConfigTurnosController@reanudar', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
 
+// ---- Configuración de descuentos ----
+$router->get('/descuentos/configuracion',           'DescuentoController@index', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
+$router->get('/descuentos/configuracion/datos',     'DescuentoController@datos', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
+$router->post('/descuentos/configuracion/guardar',  'DescuentoController@guardar', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
+$router->post('/descuentos/configuracion/eliminar', 'DescuentoController@eliminar', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
+$router->get('/descuentos/vigentes',                'DescuentoController@vigentes', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:facturacion.crear']);
+$router->post('/descuentos/validar',                'DescuentoController@validar', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:facturacion.crear']);
+
 // ---- Reporte de turnos de caja ----
 $router->get('/turnos/reportes', 'TurnoCajaController@reportes', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:reportes.ver']);
 $router->get('/turnos/reportes/datos', 'TurnoCajaController@reporte', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:reportes.ver']);

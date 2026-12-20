@@ -183,6 +183,59 @@ class FacturaController
         }
 
         try {
+            $descuentoCodigo = strtoupper(trim((string)($data['descuento_codigo'] ?? '')));
+            $productosDescuento = [];
+            if ($descuentoCodigo !== '') {
+                // Base del descuento: subtotal neto de cada línea del carrito.
+                // El POS envía cantidad y precio (no el subtotal), así que se
+                // calcula aquí igual que en Factura::crear().
+                $db = Database::getInstance();
+                foreach ($data['detalles'] as $det) {
+                    if (!is_array($det)) {
+                        continue;
+                    }
+                    $idProd = (int)($det['id_producto'] ?? 0);
+                    $producto = $db->fetchOne(
+                        "SELECT valor_unidad, unidad_cerrada, unidades_intermedias, unidades_por_intermedio,
+                                valor_intermedio, tipo_venta, fraccion
+                         FROM vb_productos WHERE id_producto = :id",
+                        ['id' => $idProd]
+                    );
+                    if (!$producto) {
+                        continue;
+                    }
+                    $tipoVenta = $producto['tipo_venta'] ?? 'UNIDAD';
+                    if ($tipoVenta === 'FRACCION_DECIMAL') {
+                        $sub = (float)($det['cantidad_decimal'] ?? 0) * (float)($det['precio_unitario'] ?? 0);
+                    } else {
+                        $precioInterno = (float)($producto['valor_unidad'] ?? 0) > 0
+                            ? (float)$producto['valor_unidad']
+                            : (float)($det['precio_unitario'] ?? 0);
+                        $precioIntermedio = (float)($producto['valor_intermedio'] ?? 0);
+                        $porCaja = max(1, (int)($producto['unidad_cerrada'] ?? 1));
+                        $porIntermedio = max(1, (int)($producto['unidades_por_intermedio'] ?? 1));
+                        $cantU = max(0, (int)($det['cantidad_unidad'] ?? 0));
+                        $cantI = max(0, (int)($det['cantidad_intermedia'] ?? 0));
+                        $cantF = max(0, (int)($det['cantidad_fraccion'] ?? 0));
+                        $esUnidad = $porCaja <= 1 && (int)($producto['unidades_intermedias'] ?? 0) <= 0;
+                        if ($esUnidad) {
+                            $sub = ($cantU + $cantF) * (float)($det['precio_unitario'] ?? 0);
+                        } else {
+                            $sub = ($cantU * (float)($det['precio_unitario'] ?? 0))
+                                + ($cantI * $precioIntermedio)
+                                + ($cantF * $precioInterno);
+                        }
+                    }
+                    $sub = round($sub, 2);
+                    if ($sub > 0) {
+                        $productosDescuento[] = [
+                            'id_producto' => $idProd,
+                            'subtotal'    => $sub,
+                        ];
+                    }
+                }
+            }
+
             $result = $this->model->crear(
                 [
                     'id_cliente'   => $idCliente,
@@ -190,6 +243,8 @@ class FacturaController
                     'venta_credito' => filter_var($data['venta_credito'] ?? false, FILTER_VALIDATE_BOOLEAN),
                     'fecha_vencimiento' => $data['fecha_vencimiento'] ?? null,
                     'descuento'    => RoleMiddleware::hasPermission('facturacion.descuento') ? (float)($data['descuento'] ?? 0) : 0,
+                    'descuento_codigo' => $descuentoCodigo,
+                    'productos_descuento' => $productosDescuento,
                     'pago_recibido'=> (float)($data['pago_recibido'] ?? 0),
                     'pagos'        => is_array($data['pagos'] ?? null) ? $data['pagos'] : null,
                     'tipo'         => $data['tipo'] ?? 'NORMAL',
@@ -389,7 +444,8 @@ class FacturaController
         $html .= '<tr><td>Subtotal:</td><td style="text-align:right">$' . number_format($factura['subtotal'] ?? 0, 0, ',', '.') . '</td></tr>';
         $html .= '<tr><td>IVA:</td><td style="text-align:right">$' . number_format($factura['total_iva'] ?? 0, 0, ',', '.') . '</td></tr>';
         if (($factura['descuento'] ?? 0) > 0) {
-            $html .= '<tr><td style="color:#c00">Descuento:</td><td style="text-align:right;color:#c00">-$' . number_format($factura['descuento'], 0, ',', '.') . '</td></tr>';
+            $etiquetaDesc = 'Descuento' . (!empty($factura['descuento_codigo']) ? ' (' . htmlspecialchars((string)$factura['descuento_codigo'], ENT_QUOTES, 'UTF-8') . ')' : '') . ':';
+            $html .= '<tr><td style="color:#c00">' . $etiquetaDesc . '</td><td style="text-align:right;color:#c00">-$' . number_format($factura['descuento'], 0, ',', '.') . '</td></tr>';
         }
         $html .= '<tr class="total-row"><td>TOTAL:</td><td style="text-align:right">$' . number_format($factura['total'] ?? 0, 0, ',', '.') . '</td></tr>';
 
