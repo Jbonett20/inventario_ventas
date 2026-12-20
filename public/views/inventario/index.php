@@ -142,7 +142,7 @@
                         <th style="width:100px" class="text-end" title="Precio de la compra más reciente">Última compra</th>
                         <th style="width:105px" class="text-end" title="Costo promedio ponderado: es el que usa el sistema para calcular el precio">Costo promedio</th>
                         <th style="width:100px" class="text-end">Precio Venta</th>
-                        <th style="width:80px" class="text-center" title="Margen sobre el precio de venta">Margen</th>
+                        <th style="width:90px" class="text-center" title="Rentabilidad sobre el costo: (precio venta − costo) / costo">Rentabilidad</th>
                         <th style="width:75px" class="text-center">Stock Mín</th>
                         <th style="width:110px">Acciones</th>
                     </tr>
@@ -427,7 +427,8 @@
                             <th class="text-end">Venta neta</th>
                             <th class="text-end">Costo ventas</th>
                             <th class="text-end">Ganancia</th>
-                            <th class="text-center">Margen</th>
+                            <th class="text-center" title="Rentabilidad sobre el costo: (ganancia / costo ventas) × 100">Rentabilidad</th>
+                            <th class="text-center" title="Margen sobre la venta: (ganancia / venta neta) × 100">Margen</th>
                             <th class="text-center">Lotes</th>
                         </tr>
                     </thead>
@@ -444,7 +445,8 @@
                             <td class="text-end" id="ri_tot_venta">$0</td>
                             <td class="text-end" id="ri_tot_costo">$0</td>
                             <td class="text-end" id="ri_tot_ganancia">$0</td>
-                            <td></td>
+                            <td class="text-center" id="ri_tot_rentabilidad">0%</td>
+                            <td class="text-center" id="ri_tot_margen">0%</td>
                             <td></td>
                         </tr>
                     </tfoot>
@@ -793,7 +795,8 @@ function cargarInv(page, s) {
 
                 var costoProm = parseFloat(p.valor_compra) || 0;
                 var precioVenta = parseFloat(p.valor_venta) || 0;
-                var margen = precioVenta > 0 ? ((precioVenta - costoProm) / precioVenta) * 100 : 0;
+                // Rentabilidad sobre el costo (markup): (venta - costo) / costo.
+                var margen = costoProm > 0 ? ((precioVenta - costoProm) / costoProm) * 100 : 0;
                 var margenClase = margen <= 0 ? 'text-danger fw-bold' : (margen < 15 ? 'text-warning fw-bold' : 'text-success');
 
                 var costo1 = p.costo_primera_compra !== null && p.costo_primera_compra !== undefined
@@ -1219,7 +1222,8 @@ function cargarReporteInventario(page) {
                     '<td class="text-end">$' + formatoNumero(p.venta_neta) + '</td>' +
                     '<td class="text-end">$' + formatoNumero(p.costo_ventas) + '</td>' +
                     '<td class="text-end fw-bold ' + (p.ganancia >= 0 ? 'text-success' : 'text-danger') + '">$' + formatoNumero(p.ganancia) + '</td>' +
-                    '<td class="text-center">' + (p.margen || 0).toFixed(1) + '%</td>' +
+                    '<td class="text-center"><span class="' + ((p.rentabilidad || 0) < 0 ? 'text-danger fw-bold' : '') + '">' + (p.rentabilidad || 0).toFixed(1) + '%</span></td>' +
+                    '<td class="text-center"><span class="' + ((p.margen || 0) < 0 ? 'text-danger fw-bold' : '') + '">' + (p.margen || 0).toFixed(1) + '%</span></td>' +
                     '<td class="text-center">' + lotesHtml + '</td>' +
                     '</tr>';
                 if (lotes.length) {
@@ -1241,12 +1245,16 @@ function cargarReporteInventario(page) {
         $('#ri_ventas').text('$' + formatoNumero(t.venta_total));
         $('#ri_unidades_vendidas').text(formatoNumero(t.unidades_vendidas) + ' unidades vendidas · Neto: $' + formatoNumero(t.venta_neta));
         $('#ri_ganancia').text('$' + formatoNumero(t.ganancia)).removeClass('text-success text-danger').addClass(t.ganancia >= 0 ? 'text-success' : 'text-danger');
-        $('#ri_lotes').text('Lotes: ' + t.lotes + ' · Vencidos: ' + t.lotes_vencidos + ' · Próximos: ' + t.lotes_proximos);
+        var margenGlobal = t.venta_neta > 0 ? (t.ganancia / t.venta_neta) * 100 : 0;
+        var rentGlobal = t.costo_ventas > 0 ? (t.ganancia / t.costo_ventas) * 100 : 0;
+        $('#ri_lotes').text('Rentabilidad ' + rentGlobal.toFixed(1) + '% · Margen ' + margenGlobal.toFixed(1) + '% · Lotes: ' + t.lotes + ' · Vencidos: ' + t.lotes_vencidos + ' · Próximos: ' + t.lotes_proximos);
         $('#ri_tot_stock').text(formatoNumero(t.stock_unidades));
         $('#ri_tot_vendidas').text(formatoNumero(t.unidades_vendidas));
         $('#ri_tot_venta').text('$' + formatoNumero(t.venta_neta));
         $('#ri_tot_costo').text('$' + formatoNumero(t.costo_ventas));
         $('#ri_tot_ganancia').text('$' + formatoNumero(t.ganancia));
+        $('#ri_tot_rentabilidad').text(rentGlobal.toFixed(1) + '%');
+        $('#ri_tot_margen').text(margenGlobal.toFixed(1) + '%');
         var desdeR = d.total ? (d.page - 1) * d.perPage + 1 : 0;
         var hastaR = Math.min(d.total, d.page * d.perPage);
         $('#infoPagReporteInventario').text('Mostrando ' + desdeR + '–' + hastaR + ' de ' + d.total + ' registros');

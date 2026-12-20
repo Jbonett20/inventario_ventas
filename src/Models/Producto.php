@@ -742,16 +742,20 @@ class Producto
     }
 
     /**
-     * Calcular rentabilidad
+     * Calcular rentabilidad sobre el costo (markup).
      *
      * El costo se guarda por unidad interna y el precio de venta es por caja,
      * así que el costo de la venta se multiplica por las unidades de la caja.
      * Con una sola unidad por "caja" (venta por unidad) el costo es el mismo.
+     *
+     * Fórmula: ((precio venta − costo) / costo) × 100
+     * Ejemplo: costo 1000, venta 1250 => 25%.
      */
     private function calcularRentabilidad(float $compra, float $venta, int $unidadesPorCaja = 1): float
     {
         if ($compra <= 0 || $venta <= 0) return 0;
         $costoVenta = $unidadesPorCaja > 1 ? $compra * $unidadesPorCaja : $compra;
-        return round((($venta - $costoVenta) / $venta) * 100, 2);
+        if ($costoVenta <= 0) return 0;
+        return round((($venta - $costoVenta) / $costoVenta) * 100, 2);
     }
 }

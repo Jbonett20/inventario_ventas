@@ -152,8 +152,8 @@ class InventarioController
         fputcsv($output, [], ';', '"', '');
         fputcsv($output, [
             'Código', 'Producto', 'Presentación', 'Stock actual (und)', 'Precio compra', 'Precio venta',
-            'Precio unidad', 'Unidades vendidas', 'Venta neta', 'IVA', 'Venta total', 'Costo de ventas',
-            'Ganancia', 'Margen %', 'Capital invertido', 'Capital a venta', 'Lotes', 'Stock en lotes',
+            'Precio unidad', 'Unidades vendidas', 'Unidades costo', 'Venta neta', 'IVA', 'Venta total', 'Costo de ventas',
+            'Ganancia', 'Rentabilidad % (sobre costo)', 'Margen % (sobre venta)', 'Precio venta unitario', 'Margen unitario %', 'Capital invertido', 'Capital a venta', 'Lotes', 'Stock en lotes',
             'Lotes vencidos', 'Lotes próximos'
         ], ';', '"', '');
         foreach ($productos as $p) {
@@ -172,27 +172,41 @@ class InventarioController
                 number_format((float)$p['valor_venta'], 2, '.', ''),
                 number_format((float)$p['valor_unidad'], 2, '.', ''),
                 number_format((float)$p['unidades_vendidas'], 2, '.', ''),
+                number_format((float)($p['unidades_costo'] ?? $p['unidades_vendidas']), 2, '.', ''),
                 number_format((float)$p['venta_neta'], 2, '.', ''),
                 number_format((float)$p['iva'], 2, '.', ''),
                 number_format((float)$p['venta_total'], 2, '.', ''),
                 number_format((float)$p['costo_ventas'], 2, '.', ''),
                 number_format((float)$p['ganancia'], 2, '.', ''),
+                number_format((float)($p['rentabilidad'] ?? 0), 2, '.', ''),
                 number_format((float)$p['margen'], 2, '.', ''),
+                number_format((float)($p['precio_venta_unitario'] ?? 0), 2, '.', ''),
+                number_format((float)($p['margen_unitario'] ?? 0), 2, '.', ''),
                 number_format((float)$p['capital_invertido'], 2, '.', ''),
                 number_format((float)$p['capital_venta'], 2, '.', ''),
                 count($lotes), $stockLotes, $lotesVencidos, $lotesProximos
             ], ';', '"', '');
         }
         fputcsv($output, [], ';', '"', '');
+        $margenTotal = $totales['venta_neta'] > 0
+            ? round(($totales['ganancia'] / $totales['venta_neta']) * 100, 2)
+            : 0;
+        $rentTotal = $totales['costo_ventas'] > 0
+            ? round(($totales['ganancia'] / $totales['costo_ventas']) * 100, 2)
+            : 0;
         fputcsv($output, [
             'TOTALES', '', '', $totales['stock_unidades'],
             '', '', '', number_format((float)$totales['unidades_vendidas'], 2, '.', ''),
+            number_format((float)$totales['unidades_vendidas'], 2, '.', ''),
             number_format((float)$totales['venta_neta'], 2, '.', ''),
             number_format((float)$totales['iva'], 2, '.', ''),
             number_format((float)$totales['venta_total'], 2, '.', ''),
             number_format((float)$totales['costo_ventas'], 2, '.', ''),
             number_format((float)$totales['ganancia'], 2, '.', ''),
-            '', number_format((float)$totales['capital_invertido'], 2, '.', ''),
+            number_format($rentTotal, 2, '.', ''),
+            number_format($margenTotal, 2, '.', ''),
+            '', '',
+            number_format((float)$totales['capital_invertido'], 2, '.', ''),
             number_format((float)$totales['capital_venta'], 2, '.', ''),
             $totales['lotes'], '', $totales['lotes_vencidos'], $totales['lotes_proximos']
         ], ';', '"', '');

@@ -464,7 +464,7 @@
                         <tr><td>Precio Venta (nivel intermedio)</td><td>Precio de un sobre suelto (solo Caja + Intermedio + Unidad).</td><td>$1.200 el sobre</td></tr>
                         <tr><td>Precio Venta (unidad suelta / unidad mínima)</td><td>Precio de una unidad mínima suelta. Obligatorio si se venden sueltas.</td><td>$150 la pastilla</td></tr>
                         <tr><td>Stock Mínimo</td><td>Cantidad a partir de la cual el sistema avisa que hay que reabastecer.</td><td>10</td></tr>
-                        <tr><td>Rentabilidad</td><td>Se calcula sola: (venta − costo de la caja) ÷ venta.</td><td>—</td></tr>
+                        <tr><td>Rentabilidad</td><td>Se calcula sola: (venta − costo de la caja) ÷ costo de la caja. Ej.: costo $1.000, venta $1.250 → 25%.</td><td>—</td></tr>
                         <tr><td>Precio Máximo Regulado</td><td>Tope legal de venta para medicamentos regulados. Vacío si no aplica.</td><td>—</td></tr>
                     </tbody>
                 </table>
@@ -703,8 +703,9 @@ function calcularRentabilidad() {
     if (tipo !== 'FRACCION_DECIMAL' && porCaja > 1) {
         costoVenta = compra * porCaja;
     }
-    if (compra > 0 && venta > 0) {
-        var rent = ((venta - costoVenta) / venta) * 100;
+    if (compra > 0 && venta > 0 && costoVenta > 0) {
+        // Rentabilidad sobre el costo (markup): (venta − costo) / costo.
+        var rent = ((venta - costoVenta) / costoVenta) * 100;
         $('#p_rentabilidad').val(rent.toFixed(2));
     } else {
         $('#p_rentabilidad').val('');
