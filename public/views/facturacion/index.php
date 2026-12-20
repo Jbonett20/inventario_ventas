@@ -353,7 +353,7 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
                 </div>
 
                 <!-- Descuento por código configurado por el administrador -->
-                <div id="descuentoCodigoWrap" class="mb-2" style="display:none;">
+                <div id="descuentoCodigoWrap" class="mb-2">
                     <label class="form-label small fw-semibold mb-1"><i class="fas fa-tag me-1 text-danger"></i>Código de descuento <small class="text-muted fw-normal">(opcional)</small></label>
                     <div class="input-group input-group-sm">
                         <input type="text" class="form-control text-uppercase" id="descuentoCodigo" maxlength="30" placeholder="Ingresa el código" autocomplete="off">
@@ -1776,11 +1776,12 @@ function descuentoVigenteHay() {
 }
 
 function cargarDescuentosVigentes() {
+    // El campo de código siempre está visible en facturación: el cajero puede
+    // escribir un código aunque no haya descuentos vigentes ahora mismo (el
+    // servidor valida activo, fecha, hora, cliente y productos al aplicarlo).
+    $('#descuentoCodigoWrap').show();
     $.getJSON(BASE_URL + '/descuentos/vigentes', function(r) {
-        if (r.success && r.data && r.data.length) {
-            $('#descuentoCodigoWrap').show();
-        } else {
-            $('#descuentoCodigoWrap').hide();
+        if (!(r.success && r.data && r.data.length)) {
             if (descuentoAplicado.monto > 0) { limpiarDescuentoAplicado(); }
         }
     });

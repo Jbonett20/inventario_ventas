@@ -425,19 +425,35 @@ class Descuento
         }
         $dia = $dia ?? (int)date('N', strtotime($fecha));
         $ambito = (string)($d['ambito_fecha'] ?? 'SIEMPRE');
+        $porFecha = true;
         switch ($ambito) {
             case 'FECHA':
-                return (string)($d['fecha'] ?? '') === $fecha;
+                $porFecha = (string)($d['fecha'] ?? '') === $fecha;
+                break;
             case 'RANGO':
-                return (string)($d['fecha_inicio'] ?? '') <= $fecha
+                $porFecha = (string)($d['fecha_inicio'] ?? '') <= $fecha
                     && (string)($d['fecha_fin'] ?? '') >= $fecha;
+                break;
             case 'DIA':
-                return (int)($d['dia_semana'] ?? 0) === $dia;
+                $porFecha = (int)($d['dia_semana'] ?? 0) === $dia;
+                break;
             case 'HORA':
-                return $this->horaEnRango($hora, (string)$d['hora_inicio'], (string)$d['hora_fin']);
+                $porFecha = true;
+                break;
             default:
-                return true;
+                $porFecha = true;
         }
+        if (!$porFecha) {
+            return false;
+        }
+        // Si el descuento tiene hora configurada, se exige que la hora actual
+        // esté dentro del rango (aplica también a FECHA, RANGO y DIA).
+        $horaInicio = trim((string)($d['hora_inicio'] ?? ''));
+        $horaFin = trim((string)($d['hora_fin'] ?? ''));
+        if ($horaInicio !== '' && $horaFin !== '') {
+            return $this->horaEnRango($hora, $horaInicio, $horaFin);
+        }
+        return true;
     }
 
     /**

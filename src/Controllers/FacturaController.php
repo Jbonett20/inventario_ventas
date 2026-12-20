@@ -187,14 +187,49 @@ class FacturaController
             $productosDescuento = [];
             if ($descuentoCodigo !== '') {
                 // Base del descuento: subtotal neto de cada línea del carrito.
+                // El POS envía cantidad y precio (no el subtotal), así que se
+                // calcula aquí igual que en Factura::crear().
+                $db = Database::getInstance();
                 foreach ($data['detalles'] as $det) {
                     if (!is_array($det)) {
                         continue;
                     }
-                    $sub = round((float)($det['subtotal'] ?? 0), 2);
+                    $idProd = (int)($det['id_producto'] ?? 0);
+                    $producto = $db->fetchOne(
+                        "SELECT valor_unidad, unidad_cerrada, unidades_intermedias, unidades_por_intermedio,
+                                valor_intermedio, tipo_venta, fraccion
+                         FROM vb_productos WHERE id_producto = :id",
+                        ['id' => $idProd]
+                    );
+                    if (!$producto) {
+                        continue;
+                    }
+                    $tipoVenta = $producto['tipo_venta'] ?? 'UNIDAD';
+                    if ($tipoVenta === 'FRACCION_DECIMAL') {
+                        $sub = (float)($det['cantidad_decimal'] ?? 0) * (float)($det['precio_unitario'] ?? 0);
+                    } else {
+                        $precioInterno = (float)($producto['valor_unidad'] ?? 0) > 0
+                            ? (float)$producto['valor_unidad']
+                            : (float)($det['precio_unitario'] ?? 0);
+                        $precioIntermedio = (float)($producto['valor_intermedio'] ?? 0);
+                        $porCaja = max(1, (int)($producto['unidad_cerrada'] ?? 1));
+                        $porIntermedio = max(1, (int)($producto['unidades_por_intermedio'] ?? 1));
+                        $cantU = max(0, (int)($det['cantidad_unidad'] ?? 0));
+                        $cantI = max(0, (int)($det['cantidad_intermedia'] ?? 0));
+                        $cantF = max(0, (int)($det['cantidad_fraccion'] ?? 0));
+                        $esUnidad = $porCaja <= 1 && (int)($producto['unidades_intermedias'] ?? 0) <= 0;
+                        if ($esUnidad) {
+                            $sub = ($cantU + $cantF) * (float)($det['precio_unitario'] ?? 0);
+                        } else {
+                            $sub = ($cantU * (float)($det['precio_unitario'] ?? 0))
+                                + ($cantI * $precioIntermedio)
+                                + ($cantF * $precioInterno);
+                        }
+                    }
+                    $sub = round($sub, 2);
                     if ($sub > 0) {
                         $productosDescuento[] = [
-                            'id_producto' => (int)($det['id_producto'] ?? 0),
+                            'id_producto' => $idProd,
                             'subtotal'    => $sub,
                         ];
                     }

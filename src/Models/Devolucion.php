@@ -184,6 +184,19 @@ class Devolucion
                 );
             }
 
+            // Ajustar la ganancia de la factura por lo devuelto: la devolución
+            // revierte la venta (y su margen). Si la factura tenía descuento,
+            // el descuento ya se restó de la ganancia al facturar, así que aquí
+            // solo se revierte el margen de las unidades devueltas.
+            $gananciaFactura = (float)($factura['ganancia'] ?? 0);
+            $totalFactura = (float)($factura['total'] ?? 0);
+            $factorDevuelto = $totalFactura > 0 ? min(1.0, (float)$total / $totalFactura) : 0.0;
+            $gananciaDevuelta = round($gananciaFactura * $factorDevuelto, 2);
+            $this->db->executeAffected(
+                "UPDATE vb_facturas SET ganancia = ROUND(ganancia - :g, 2) WHERE id_factura = :id",
+                ['g' => $gananciaDevuelta, 'id' => $idFactura]
+            );
+
             $this->db->commit();
             return $idDev;
 

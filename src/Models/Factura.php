@@ -885,7 +885,7 @@ class Factura
             }
 
             $this->db->executeAffected(
-                "UPDATE vb_facturas SET estado = 'ANULADA' WHERE id_factura = :id", ['id' => $id]
+                "UPDATE vb_facturas SET estado = 'ANULADA', ganancia = 0 WHERE id_factura = :id", ['id' => $id]
             );
 
             $this->db->commit();

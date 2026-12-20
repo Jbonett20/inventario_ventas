@@ -8,7 +8,7 @@
             <div class="d-flex gap-2">
                 <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('reportes.exportar')): ?>
                 <a href="<?= $basePath ?>/exportar/csv?sql=<?= urlencode('SELECT f.codigo AS Codigo, f.fecha AS Fecha, c.nombre AS Cliente, f.tipo AS Tipo, f.tipo_pago AS Pago, f.total AS Total, f.estado AS Estado, f.cufe AS CUFE FROM vb_facturas f LEFT JOIN vb_clientes c ON f.id_cliente=c.id_cliente ORDER BY f.id_factura DESC') ?>&nombre=facturas&titulo=Facturas" class="btn btn-outline-success btn-sm rounded-pill"><i class="fas fa-file-excel me-1"></i>Excel</a>
-                <a href="<?= $basePath ?>/exportar/pdf?sql=<?= urlencode('SELECT f.codigo AS Codigo, f.fecha AS Fecha, c.nombre AS Cliente, f.tipo AS Tipo, f.tipo_pago AS Pago, f.total AS Total, f.estado AS Estado FROM vb_facturas f LEFT JOIN vb_clientes c ON f.id_cliente=c.id_cliente ORDER BY f.id_factura DESC') ?>&nombre=facturas&titulo=Facturas" class="btn btn-outline-danger btn-sm rounded-pill"><i class="fas fa-file-pdf me-1"></i>PDF</a>
+                <a href="<?= $basePath ?>/exportar/pdf?sql=<?= urlencode('SELECT f.codigo AS Codigo, f.fecha AS Fecha, c.nombre AS Cliente, f.tipo AS Tipo, f.tipo_pago AS Pago, f.total AS Total, f.estado AS Estado FROM vb_facturas f LEFT JOIN vb_clientes c ON f.id_cliente=c.id_cliente ORDER BY f.id_factura DESC LIMIT 2000') ?>&nombre=facturas&titulo=Facturas" class="btn btn-outline-danger btn-sm rounded-pill"><i class="fas fa-file-pdf me-1"></i>PDF</a>
                 <?php endif; ?>
                 <a href="<?= $basePath ?>/facturacion" class="btn btn-primary rounded-pill px-3"><i class="fas fa-plus me-1"></i>Nueva Factura</a>
             </div>
