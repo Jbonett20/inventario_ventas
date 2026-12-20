@@ -256,7 +256,38 @@ class Inventario
                         COALESCE(SUM(d.unidades_inventario), 0) AS unidades_vendidas,
                         COALESCE(SUM(d.subtotal), 0) AS venta_neta,
                         COALESCE(SUM(d.iva_valor), 0) AS iva,
-                        COALESCE(SUM(d.total), 0) AS venta_total
+                        COALESCE(SUM(d.total), 0) AS venta_total,
+                        COALESCE(SUM(d.cantidad_unidad), 0) AS cant_cajas,
+                        COALESCE(SUM(d.cantidad_intermedia), 0) AS cant_intermedia,
+                        COALESCE(SUM(d.cantidad_fraccion), 0) AS cant_fraccion,
+                        COALESCE(SUM(d.cantidad_decimal), 0) AS cant_decimal,
+                        COALESCE(SUM(
+                            CASE
+                                WHEN d.cantidad_fraccion > 0 AND d.cantidad_unidad = 0
+                                     AND d.cantidad_intermedia = 0 AND d.cantidad_decimal = 0
+                                    THEN d.subtotal / NULLIF(d.cantidad_fraccion, 0)
+                                WHEN d.cantidad_intermedia > 0 AND d.cantidad_unidad = 0
+                                     AND d.cantidad_fraccion = 0 AND d.cantidad_decimal = 0
+                                    THEN d.subtotal / NULLIF(d.cantidad_intermedia, 0)
+                                ELSE 0
+                            END
+                        ), 0) AS base_sueltas,
+                        COALESCE(SUM(
+                            CASE
+                                WHEN d.cantidad_fraccion > 0 AND d.cantidad_unidad = 0
+                                     AND d.cantidad_intermedia = 0 AND d.cantidad_decimal = 0
+                                    THEN d.cantidad_fraccion
+                                ELSE 0
+                            END
+                        ), 0) AS unidades_sueltas,
+                        COALESCE(SUM(
+                            CASE
+                                WHEN d.cantidad_intermedia > 0 AND d.cantidad_unidad = 0
+                                     AND d.cantidad_fraccion = 0 AND d.cantidad_decimal = 0
+                                    THEN d.cantidad_intermedia
+                                ELSE 0
+                            END
+                        ), 0) AS unidades_intermedias
                  FROM vb_detalle_facturas d
                  JOIN vb_facturas f ON f.id_factura = d.id_factura
                  WHERE f.fecha BETWEEN ? AND ?
@@ -313,6 +344,7 @@ class Inventario
             'venta_total' => 0.0,
             'costo_ventas' => 0.0,
             'ganancia' => 0.0,
+            'rentabilidad' => 0.0,
             'lotes' => $lotesTotales,
             'lotes_con_stock' => $lotesConStock,
             'lotes_vencidos' => $lotesVencidos,
@@ -331,9 +363,42 @@ class Inventario
             $ventaNeta = round((float)($v['venta_neta'] ?? 0), 2);
             $iva = round((float)($v['iva'] ?? 0), 2);
             $ventaTotal = round((float)($v['venta_total'] ?? 0), 2);
-            $costoVentas = round($unidadesVendidas * $costo, 2);
+
+            // Costo real de la venta: cada presentación (caja, nivel intermedio,
+            // sueltas) consume sus propias unidades mínimas. El costo unitario
+            // (valor_compra) es el de una unidad mínima.
+            $porCaja = max(1, (int)($p['unidad_cerrada'] ?? 1));
+            $porIntermedio = max(1, (int)($p['unidades_por_intermedio'] ?? 1));
+            $cantCajas = (float)($v['cant_cajas'] ?? 0);
+            $cantIntermedia = (float)($v['cant_intermedia'] ?? 0);
+            $cantFraccion = (float)($v['cant_fraccion'] ?? 0);
+            $cantDecimal = (float)($v['cant_decimal'] ?? 0);
+            $unidadesCajas = $cantCajas * $porCaja;
+            $unidadesIntermedias = $cantIntermedia * $porIntermedio;
+            $unidadesSueltas = $cantFraccion;
+            $unidadesDecimal = $cantDecimal;
+            $unidadesCosto = $unidadesCajas + $unidadesIntermedias + $unidadesSueltas + $unidadesDecimal;
+            if ($unidadesCosto <= 0) {
+                // Respaldo: si el detalle no trae el desglose, usar las unidades de inventario.
+                $unidadesCosto = $unidadesVendidas;
+            }
+            $costoVentas = round($unidadesCosto * $costo, 2);
             $ganancia = round($ventaNeta - $costoVentas, 2);
+            // Margen sobre la venta: (ganancia / venta neta) × 100.
             $margen = $ventaNeta > 0 ? round(($ganancia / $ventaNeta) * 100, 2) : 0.0;
+            // Rentabilidad sobre el costo (markup): (ganancia / costo) × 100.
+            $rentabilidad = $costoVentas > 0 ? round(($ganancia / $costoVentas) * 100, 2) : 0.0;
+
+            // Precio unitario real vendido (neto de IVA), útil para productos que
+            // se venden por caja o por unidades sueltas a distinto precio.
+            $precioVentaUnitario = $unidadesVendidas > 0 ? round($ventaNeta / $unidadesVendidas, 2) : $venta;
+            $margenUnitario = $costo > 0 && $precioVentaUnitario > 0
+                ? round((($precioVentaUnitario - $costo) / $precioVentaUnitario) * 100, 2)
+                : 0.0;
+            $rentabilidadUnitaria = $costo > 0 && $precioVentaUnitario > 0
+                ? round((($precioVentaUnitario - $costo) / $costo) * 100, 2)
+                : 0.0;
+
             $capitalInvertido = round($stockUnidad * $costo, 2);
             $capitalVenta = round($stockUnidad * $venta, 2);
 
@@ -347,20 +412,29 @@ class Inventario
                 'valor_compra' => $costo,
                 'valor_venta' => $venta,
                 'valor_unidad' => $unidad,
-                'unidad_cerrada' => (int)($p['unidad_cerrada'] ?? 1),
+                'unidad_cerrada' => $porCaja,
                 'unidades_intermedias' => (int)($p['unidades_intermedias'] ?? 0),
-                'unidades_por_intermedio' => (int)($p['unidades_por_intermedio'] ?? 1),
+                'unidades_por_intermedio' => $porIntermedio,
                 'nombre_intermedio' => (string)($p['nombre_intermedio'] ?? ''),
                 'valor_intermedio' => (float)($p['valor_intermedio'] ?? 0),
                 'tipo_venta' => (string)($p['tipo_venta'] ?? 'UNIDAD'),
                 'facturas_vendidas' => (int)($v['facturas'] ?? 0),
                 'unidades_vendidas' => round($unidadesVendidas, 2),
+                'unidades_costo' => round($unidadesCosto, 2),
+                'cant_cajas' => round($cantCajas, 2),
+                'cant_intermedia' => round($cantIntermedia, 2),
+                'cant_fraccion' => round($cantFraccion, 2),
+                'cant_decimal' => round($cantDecimal, 2),
+                'precio_venta_unitario' => $precioVentaUnitario,
+                'margen_unitario' => $margenUnitario,
+                'rentabilidad_unitaria' => $rentabilidadUnitaria,
                 'venta_neta' => $ventaNeta,
                 'iva' => $iva,
                 'venta_total' => $ventaTotal,
                 'costo_ventas' => $costoVentas,
                 'ganancia' => $ganancia,
                 'margen' => $margen,
+                'rentabilidad' => $rentabilidad,
                 'capital_invertido' => $capitalInvertido,
                 'capital_venta' => $capitalVenta,
                 'lotes' => $lotesPorProducto[$idp] ?? [],
@@ -380,6 +454,9 @@ class Inventario
         foreach (['capital_invertido', 'capital_venta', 'unidades_vendidas', 'venta_neta', 'iva', 'venta_total', 'costo_ventas', 'ganancia'] as $campo) {
             $totales[$campo] = round($totales[$campo], 2);
         }
+        $totales['rentabilidad'] = $totales['costo_ventas'] > 0
+            ? round(($totales['ganancia'] / $totales['costo_ventas']) * 100, 2)
+            : 0.0;
 
         return [
             'desde' => $desde,
