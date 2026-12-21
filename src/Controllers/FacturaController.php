@@ -267,6 +267,58 @@ class FacturaController
         }
     }
 
+    /**
+     * GET /facturacion/filtros
+     * Opciones para los filtros del historial:
+     *   - cajas: usuarios con rol de caja (tipo = 1).
+     *   - turnos: los turnos configurados (se filtran por código en la vista).
+     */
+    public function filtros(Request $r): void
+    {
+        if (!RoleMiddleware::hasPermission('facturacion.historial')) {
+            Response::error('No tienes permiso para consultar facturas.', 403);
+            return;
+        }
+        $db = Database::getInstance();
+
+        // Cajas = usuarios con rol de caja (tipo = 1).
+        $cajas = $db->select(
+            "SELECT u.id_usuario,
+                    COALESCE(NULLIF(u.nombre_completo, ''), u.nombre_usuario) AS nombre
+             FROM vb_usuarios u
+             WHERE u.tipo = 1
+             ORDER BY u.nombre_usuario ASC"
+        );
+        $cajasOut = [];
+        foreach ($cajas as $c) {
+            $cajasOut[] = [
+                'id_usuario' => (int)$c['id_usuario'],
+                'etiqueta'   => (string)$c['nombre'],
+            ];
+        }
+
+        // Turnos configurados: se identifican por su código.
+        $turnos = $db->select(
+            "SELECT tc.id_turno_config, tc.codigo, tc.nombre, tc.hora_inicio, tc.hora_fin,
+                    COALESCE(NULLIF(u.nombre_completo, ''), u.nombre_usuario) AS cajero
+             FROM vb_turnos_config tc
+             LEFT JOIN vb_usuarios u ON u.id_usuario = tc.id_usuario
+             WHERE tc.activo = 1
+             ORDER BY tc.id_turno_config DESC
+             LIMIT 200"
+        );
+        $turnosOut = [];
+        foreach ($turnos as $t) {
+            $turnosOut[] = [
+                'id_turno_config' => (int)$t['id_turno_config'],
+                'codigo' => (string)($t['codigo'] ?? ''),
+                'etiqueta' => $t['nombre'] . ' · ' . substr((string)$t['hora_inicio'], 0, 5) . ' - ' . substr((string)$t['hora_fin'], 0, 5) . ($t['cajero'] ? ' · ' . $t['cajero'] : ''),
+            ];
+        }
+
+        Response::success(['cajas' => $cajasOut, 'turnos' => $turnosOut]);
+    }
+
     public function listar(Request $r): void
     {
         if (!RoleMiddleware::hasPermission('facturacion.historial')) {
@@ -291,6 +343,8 @@ class FacturaController
             'fecha_fin' => $r->get('fecha_fin', ''),
             'codigo'    => $r->get('codigo', ''),
             'id_cliente'=> $r->get('id_cliente', ''),
+            'id_caja'   => $r->get('id_caja', ''),
+            'id_turno_codigo' => $r->get('id_turno_codigo', ''),
         ];
         // El alcance siempre proviene de la sesión, nunca de un filtro del navegador.
         $filtros['id_vendedor'] = RoleMiddleware::scopeUserId();

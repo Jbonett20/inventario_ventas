@@ -772,6 +772,21 @@ class Factura
             $params['cli'] = (int)$filtros['id_cliente'];
         }
 
+        // Por caja: cada factura queda atada a la caja (usuario con rol de
+        // caja) que la hizo. Se filtra por el usuario del turno o por el
+        // vendedor que la registró.
+        if (!empty($filtros['id_caja'])) {
+            $where .= " AND (t.id_usuario = :caja OR f.id_vendedor = :caja2)";
+            $params['caja'] = (int)$filtros['id_caja'];
+            $params['caja2'] = (int)$filtros['id_caja'];
+        }
+        // Por turno: cada factura queda atada al turno configurado (código)
+        // en el que se hizo.
+        if (!empty($filtros['id_turno_codigo'])) {
+            $where .= " AND tc.codigo = :turno_codigo";
+            $params['turno_codigo'] = strtoupper(trim((string)$filtros['id_turno_codigo']));
+        }
+
         $data = $this->db->select(
             "SELECT f.*, c.nombre AS cliente_nombre, c.documento AS cliente_documento,
                     COALESCE(v.nombre, NULLIF(u.nombre_completo, ''), u.nombre_usuario) AS vendedor_nombre,
@@ -780,10 +795,14 @@ class Factura
                     (SELECT COUNT(*) FROM vb_devoluciones dv WHERE dv.id_factura = f.id_factura) AS tiene_devoluciones,
                     cr.fecha_fin AS fecha_vencimiento, cr.saldo_pendiente AS saldo_credito,
                     pagos.total_pagado AS total_pagos_registrados,
-                    t.id_usuario AS id_vendedor_turno
+                    t.id_usuario AS id_vendedor_turno,
+                    tc.codigo AS turno_codigo,
+                    COALESCE(NULLIF(uc.nombre_completo, ''), uc.nombre_usuario) AS caja_nombre
              FROM vb_facturas f
              LEFT JOIN vb_clientes c ON f.id_cliente = c.id_cliente
              LEFT JOIN vb_turnos_caja t ON f.id_turno = t.id_turno
+             LEFT JOIN vb_turnos_config tc ON tc.id_turno_config = t.id_turno_config
+             LEFT JOIN vb_usuarios uc ON uc.id_usuario = COALESCE(t.id_usuario, f.id_vendedor)
              LEFT JOIN vb_creditos cr ON cr.id_credito = f.id_credito
              LEFT JOIN (
                  SELECT id_factura, SUM(monto) AS total_pagado
@@ -811,6 +830,7 @@ class Factura
              FROM vb_facturas f
              LEFT JOIN vb_clientes c ON f.id_cliente = c.id_cliente
              LEFT JOIN vb_turnos_caja t ON f.id_turno = t.id_turno
+             LEFT JOIN vb_turnos_config tc ON tc.id_turno_config = t.id_turno_config
              LEFT JOIN vb_creditos cr ON cr.id_credito = f.id_credito
              LEFT JOIN (
                  SELECT id_factura, SUM(monto) AS total_pagado
