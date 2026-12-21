@@ -235,6 +235,7 @@ $router->get('/facturacion/historial','FacturaController@index', ['SIG\Middlewar
 $router->get('/facturacion',          'FacturaController@index', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:facturacion.crear']);
 $router->post('/facturacion/guardar', 'FacturaController@store', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:facturacion.crear']);
 $router->get('/facturacion/listar',   'FacturaController@listar', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:facturacion.historial']);
+$router->get('/facturacion/filtros',  'FacturaController@filtros', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:facturacion.historial']);
 $router->get('/facturacion/obtener/{id}','FacturaController@obtener', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:facturacion.historial']);
 $router->get('/facturacion/pdf/{id}', 'FacturaController@pdf', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:facturacion.historial']);
 $router->get('/facturacion/original/{id}', 'FacturaController@original', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:facturacion.crear']);

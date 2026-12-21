@@ -84,6 +84,14 @@
             <div class="col-md-2">
                 <input type="number" class="form-control form-control-sm" id="filtroCodigo" placeholder="Código exacto">
             </div>
+            <div class="col-md-2">
+                <select class="form-select form-select-sm" id="filtroCaja">
+                    <option value="">Cajas activas</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <input type="text" class="form-control form-control-sm" id="filtroTurnoCodigo" placeholder="Código de turno" autocomplete="off">
+            </div>
         </div>
     </div>
 </div>
@@ -206,7 +214,22 @@ function getFiltros() {
         fecha_ini: $('#filtroFechaIni').val(),
         fecha_fin: $('#filtroFechaFin').val(),
         codigo: $('#filtroCodigo').val(),
+        id_caja: $('#filtroCaja').val(),
+        id_turno_codigo: ($('#filtroTurnoCodigo').val() || '').trim().toUpperCase(),
     };
+}
+
+// Opciones del filtro de caja: usuarios con rol de caja (tipo = 1).
+function cargarOpcionesFiltros() {
+    $.getJSON('<?= $basePath ?>/facturacion/filtros', function(r) {
+        if (!r.success || !r.data) return;
+        var cajas = r.data.cajas || [];
+        var htmlCaja = '<option value="">Todas las cajas</option>';
+        $.each(cajas, function(i, c) {
+            htmlCaja += '<option value="' + c.id_usuario + '">' + escHtml(c.etiqueta) + '</option>';
+        });
+        $('#filtroCaja').html(htmlCaja);
+    });
 }
 
 function cargarFacturas(resetPage) {
@@ -308,6 +331,7 @@ function limpiarFiltros() {
     $('#filtroEstadoPago').val('');
     $('#filtroFechaIni').val('<?= date('Y-m-01') ?>'); $('#filtroFechaFin').val('<?= date('Y-m-d') ?>');
     $('#filtroSearch').val(''); $('#filtroCodigo').val('');
+    $('#filtroCaja').val(''); $('#filtroTurnoCodigo').val('');
     cargarFacturas();
 }
 
@@ -648,8 +672,9 @@ function procesarDevolucion() {
 // Auto-búsqueda con debounce
 var stF;
 $('#filtroSearch, #filtroCodigo').on('keyup', function() { clearTimeout(stF); stF = setTimeout(cargarFacturas, 400); });
-$('#filtroTipo, #filtroPago, #filtroEstado').on('change', cargarFacturas);
+$('#filtroTipo, #filtroPago, #filtroEstado, #filtroCaja').on('change', cargarFacturas);
+$('#filtroTurnoCodigo').on('keyup', function() { clearTimeout(stF); stF = setTimeout(cargarFacturas, 400); });
 $('#perPageFact').on('change', cargarFacturas);
 
-$(function() { cargarFacturas(); });
+$(function() { cargarOpcionesFiltros(); cargarFacturas(); });
 </script>
