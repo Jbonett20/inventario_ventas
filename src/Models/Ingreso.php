@@ -142,7 +142,7 @@ class Ingreso
         // Sin un % de rentabilidad válido NO se puede recalcular el precio:
         // se deja el que ya tenía (jamás dejarlo en $0).
         if ($rentabilidad <= 0 || $rentabilidad >= 100) {
-            $r['aviso'] = 'El producto no tiene un % de rentabilidad válido (' . $rentabilidad . '%). Se conserva el precio de venta actual de $' . number_format($ventaActual, 0, ',', '.') . '.';
+            $r['aviso'] = 'El producto no tiene un % de rentabilidad válido (' . $rentabilidad . '%). Se conserva el precio de venta actual de $' . number_format($ventaActual, 1, ',', '.') . '.';
             return $r;
         }
 
@@ -155,7 +155,7 @@ class Ingreso
 
         // Tope legal: medicamentos con precio máximo regulado
         if ($tope !== null && $ventaNueva > $tope) {
-            $r['aviso'] = 'El precio calculado ($' . number_format($ventaNueva, 0, ',', '.') . ') supera el precio máximo regulado ($' . number_format($tope, 0, ',', '.') . '). Se aplica el tope legal.';
+            $r['aviso'] = 'El precio calculado ($' . number_format($ventaNueva, 1, ',', '.') . ') supera el precio máximo regulado ($' . number_format($tope, 1, ',', '.') . '). Se aplica el tope legal.';
             $ventaNueva = $tope;
         }
 
@@ -603,10 +603,10 @@ class Ingreso
                 $obs = ($obs ? $obs . ' | ' : '') . "Ingreso por cajas y unidades: {$cantUnd} cajas × {$undPorCaja} und"
                      . ($cantFrac > 0 ? " + {$cantFrac} und sueltas" : '')
                      . " = {$totalUnd} und"
-                     . ' | Compra: $' . number_format($nuevoValorCompra, 0, ',', '.') . ' por unidad interna';
+                     . ' | Compra: $' . number_format($nuevoValorCompra, 1, ',', '.') . ' por unidad interna';
             } else {
                 $obs = ($obs ? $obs . ' | ' : '') . "Ingreso por cajas: {$cantUnd} cajas × {$undPorCaja} und = {$totalUnd} und"
-                     . ' | Compra: $' . number_format($nuevoValorCompra, 0, ',', '.') . ' por unidad interna';
+                     . ' | Compra: $' . number_format($nuevoValorCompra, 1, ',', '.') . ' por unidad interna';
             }
             $cantUnd = $totalUnd;
             $cantFrac = 0;
@@ -614,7 +614,7 @@ class Ingreso
         } else {
             $obs = ($obs ? $obs . ' | ' : '') . "Ingreso por unidades: {$cantUnd} und"
                  . ($cantFrac > 0 ? " + {$cantFrac} frac" : '')
-                 . ' | Compra: $' . number_format($nuevoValorCompra, 0, ',', '.');
+                 . ' | Compra: $' . number_format($nuevoValorCompra, 1, ',', '.');
             $cantParaPromedio = $cantUnd + $cantFrac;
         }
 
@@ -1173,7 +1173,7 @@ class Ingreso
                 throw new \RuntimeException('La factura ya está pagada.');
             }
             if ($monto > $saldo + 0.009) {
-                throw new \RuntimeException('El pago no puede superar el saldo pendiente de $' . number_format($saldo, 0, ',', '.') . '.');
+                throw new \RuntimeException('El pago no puede superar el saldo pendiente de $' . number_format($saldo, 1, ',', '.') . '.');
             }
 
             $idTurno = null;
@@ -1460,7 +1460,7 @@ class Ingreso
                         'lote'    => $loteId,
                         'obs'     => 'Factura de compra: ' . $factura['nombre_factura']
                                    . ' | ' . $textoCantidad
-                                   . ' | Compra: $' . number_format($precioCompra, 0, ',', '.') . ' por unidad interna',
+                                   . ' | Compra: $' . number_format($precioCompra, 1, ',', '.') . ' por unidad interna',
                         'uid'     => $idUsuario,
                         'fecha'   => $factura['fecha'] ?: date('Y-m-d'),
                     ]

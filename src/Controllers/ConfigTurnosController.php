@@ -296,7 +296,7 @@ class ConfigTurnosController
                           )
                         ORDER BY tc2.id_turno_config DESC LIMIT 1
                     )
-             WHERE u.tipo = 1 AND u.estado = 0
+             WHERE u.tipo IN (0, 1) AND u.estado = 0
                AND (u.fecha_inicial IS NULL OR u.fecha_inicial <= :hoy1)
                AND (u.fecha_final IS NULL OR u.fecha_final >= :hoy2)
              ORDER BY COALESCE(NULLIF(u.nombre_completo, ''), u.nombre_usuario) ASC",

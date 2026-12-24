@@ -3,7 +3,7 @@
         <div class="d-flex align-items-center justify-content-between mb-4">
             <div>
                 <h4 class="fw-bold mb-1"><i class="fas fa-balance-scale text-primary me-2"></i>Balance Diario</h4>
-                <p class="text-muted mb-0"><?= \SIG\Middleware\RoleMiddleware::isCajero() ? 'Tu efectivo, ventas y egresos del día' : 'Resumen financiero del día' ?></p>
+                <p class="text-muted mb-0"><?= (\SIG\Middleware\RoleMiddleware::isCajero() || \SIG\Middleware\RoleMiddleware::isAdmin()) ? 'Tu efectivo, ventas y egresos del día' : 'Resumen financiero del día' ?></p>
             </div>
             <div class="d-flex flex-wrap gap-2">
                 <div class="input-group input-group-sm" style="width:200px">
@@ -99,7 +99,7 @@
 
 <script>
 function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
-function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
+function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 var tipoDetalle = 'facturas';
 
 function cargarBalance() {

@@ -110,7 +110,7 @@
 <script>
 let cp = 1;
 function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
-function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
+function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 function cargarClientes(page, s) {
     page = page || 1; s = s || $('#searchCliente').val();
     $('#tbodyClientes').html('<tr><td colspan="7" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>');

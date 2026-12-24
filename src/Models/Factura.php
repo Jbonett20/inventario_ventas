@@ -4,12 +4,18 @@ namespace SIG\Models;
 use SIG\Core\Database;
 use SIG\Core\Session;
 use DateTimeImmutable;
+use SIG\Models\Descuento;
 
 class Factura
 {
     private Database $db;
 
     public function __construct() { $this->db = Database::getInstance(); }
+
+    private static function redondear(float $valor): float
+    {
+        return round($valor, 2, PHP_ROUND_HALF_UP);
+    }
 
     /**
      * Propietario de una venta. Las ventas antiguas sin turno conservan id_vendedor;
@@ -50,7 +56,7 @@ class Factura
     }
 
     /**
-     * Obtener el siguiente código de factura según el rango
+     * Obtener el siguiente cÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³digo de factura segÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Âºn el rango
      */
     public function siguienteCodigo(string $tipo = 'NORMAL'): int
     {
@@ -74,7 +80,7 @@ class Factura
             : (int)$rango['inicio'];
 
         if ($siguiente > (int)$rango['fin']) {
-            throw new \RuntimeException("Rango de facturación {$tipo} agotado");
+            throw new \RuntimeException("Rango de facturaciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n {$tipo} agotado");
         }
 
         return $siguiente;
@@ -91,7 +97,7 @@ class Factura
      * Reglas:
      *   - La suma debe cubrir el total, salvo que se financie el saldo.
      *   - El cambio sale del efectivo recibido, para que los pagos guardados
-     *     sumen exactamente el total y los reportes por método cuadren.
+     *     sumen exactamente el total y los reportes por mÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©todo cuadren.
      *
      * @param array<string, mixed> $data
      * @return array{pagos: list<array{metodo: string, monto: float, referencia: string|null}>, recibido: float, cambio: float, resumen: string, saldo_credito: float}
@@ -106,7 +112,7 @@ class Factura
                 if (!is_array($p)) continue;
 
                 $metodo = strtoupper(trim((string)($p['metodo'] ?? '')));
-                $monto  = round((float)($p['monto'] ?? 0), 2);
+                $monto  = self::redondear((float)($p['monto'] ?? 0));
 
                 if ($metodo === '' || $monto <= 0) continue;
 
@@ -120,12 +126,12 @@ class Factura
             }
         }
 
-        // Compatibilidad: sin arreglo, se usa la forma de pago única
+        // Compatibilidad: sin arreglo, se usa la forma de pago ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Âºnica
         if (!$pagos && !$permitirCredito) {
             $metodo = strtoupper(trim((string)($data['tipo_pago'] ?? ''))) ?: 'EFECTIVO';
-            $monto  = round((float)($data['pago_recibido'] ?? 0), 2);
+            $monto  = self::redondear((float)($data['pago_recibido'] ?? 0));
             if ($monto <= 0) {
-                $monto = round($totalPagar, 2);
+                $monto = self::redondear($totalPagar);
             }
 
             $pagos[] = [
@@ -135,19 +141,19 @@ class Factura
             ];
         }
 
-        $recibido = round(array_sum(array_column($pagos, 'monto')), 2);
-        $saldoCredito = round(max(0, $totalPagar - min($recibido, $totalPagar)), 2);
+        $recibido = self::redondear(array_sum(array_column($pagos, 'monto')));
+        $saldoCredito = self::redondear(max(0, $totalPagar - min($recibido, $totalPagar)));
 
         // El cliente tiene que cubrir el total
         if (!$permitirCredito && $totalPagar > 0 && $recibido + 0.01 < $totalPagar) {
             throw new \RuntimeException(
-                'Los pagos suman $' . number_format($recibido, 0, ',', '.') .
-                ' y la factura es de $' . number_format($totalPagar, 0, ',', '.') .
-                '. Faltan $' . number_format($totalPagar - $recibido, 0, ',', '.') . '.'
+                'Los pagos suman $' . number_format($recibido, 1, ',', '.') .
+                ' y la factura es de $' . number_format($totalPagar, 1, ',', '.') .
+                '. Faltan $' . number_format($totalPagar - $recibido, 1, ',', '.') . '.'
             );
         }
 
-        $cambio = round(max(0, $recibido - $totalPagar), 2);
+        $cambio = self::redondear(max(0, $recibido - $totalPagar));
 
         if ($cambio > 0) {
             // El cambio sale del efectivo; si no hay efectivo, del primer pago
@@ -156,11 +162,11 @@ class Factura
                 if ($p['metodo'] === 'EFECTIVO') { $idx = $i; break; }
             }
 
-            $nuevoMonto = round($pagos[$idx]['monto'] - $cambio, 2);
+            $nuevoMonto = self::redondear($pagos[$idx]['monto'] - $cambio);
 
             if ($nuevoMonto <= 0) {
                 throw new \RuntimeException(
-                    'El cambio ($' . number_format($cambio, 0, ',', '.') . ') es mayor que lo recibido en ' .
+                    'El cambio ($' . number_format($cambio, 1, ',', '.') . ') es mayor que lo recibido en ' .
                     $pagos[$idx]['metodo'] . '. Revise los montos.'
                 );
             }
@@ -183,7 +189,7 @@ class Factura
     }
 
     /**
-     * Crear factura (cabecera + detalle) en transacción
+     * Crear factura (cabecera + detalle) en transacciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n
      */
 
     /**
@@ -193,14 +199,15 @@ class Factura
      */
     public function crear(array $data, array $detalles, int $idVendedor): array
     {
-        $descuento = round((float)($data['descuento'] ?? 0), 2);
+        $descuento = self::redondear((float)($data['descuento'] ?? 0));
         if (!is_finite($descuento) || $descuento < 0) {
-            throw new \RuntimeException('El descuento no es válido.');
+            throw new \RuntimeException('El descuento no es vÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡lido.');
         }
+        $descuentoManual = $descuento;
         $descuentoCodigo = strtoupper(trim((string)($data['descuento_codigo'] ?? '')));
         $descuentoConfig = null;
         if ($descuentoCodigo !== '') {
-            // El descuento por código lo configura el administrador: se valida
+            // El descuento por cÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³digo lo configura el administrador: se valida
             // contra el carrito real y el monto se recalcula en el servidor.
             $descuentoConfig = (new Descuento())->validarCodigo($descuentoCodigo, [
                 'id_cliente' => (int)($data['id_cliente'] ?? 0),
@@ -209,7 +216,7 @@ class Factura
             if (!$descuentoConfig['valido']) {
                 throw new \RuntimeException($descuentoConfig['mensaje']);
             }
-            $descuento = round((float)$descuentoConfig['monto'], 2);
+            $descuento = self::redondear($descuentoManual + (float)$descuentoConfig['monto']);
         }
         if ($descuento > 0 && $descuentoConfig === null
             && !\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.descuento')) {
@@ -218,10 +225,10 @@ class Factura
 
         $tipo = strtoupper(trim((string)($data['tipo'] ?? 'NORMAL')));
         if (!in_array($tipo, ['NORMAL', 'ELECTRONICA'], true)) {
-            throw new \RuntimeException('El tipo de factura no es válido.');
+            throw new \RuntimeException('El tipo de factura no es vÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡lido.');
         }
         if ($tipo === 'ELECTRONICA' && !\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.electronica')) {
-            throw new \RuntimeException('No tienes permiso para emitir facturas electrónicas.');
+            throw new \RuntimeException('No tienes permiso para emitir facturas electrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³nicas.');
         }
         $this->db->beginTransaction();
 
@@ -244,9 +251,10 @@ class Factura
             $codigo = $this->siguienteCodigo($tipo);
 
             // Calcular totales
-            $subtotal = 0;
-            $totalIva = 0;
-            $totalGanancia = 0;
+            $subtotalBruto = 0.0;
+            $subtotal = 0.0;
+            $totalIva = 0.0;
+            $totalGanancia = 0.0;
 
             foreach ($detalles as &$det) {
                 $producto = $this->db->fetchOne(
@@ -259,7 +267,7 @@ class Factura
                     throw new \RuntimeException('El producto de la venta ya no existe.');
                 }
                 if ((int)($producto['activo'] ?? 1) !== 1) {
-                    throw new \RuntimeException('El producto "' . $producto['descripcion'] . '" está inactivo y no se puede facturar.');
+                    throw new \RuntimeException('El producto "' . $producto['descripcion'] . '" estÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ inactivo y no se puede facturar.');
                 }
 
                 $tipoVenta = $producto['tipo_venta'] ?? 'UNIDAD';
@@ -270,13 +278,13 @@ class Factura
                 $det['valor_unidad'] = $precioInterno;
 
                 // valor_compra es el costo de UNA unidad interna. La caja y el nivel
-                // intermedio agrupan unidades, así que su costo se multiplica.
+                // intermedio agrupan unidades, asÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­ que su costo se multiplica.
                 $costoUnidad = (float)$producto['valor_compra'];
                 $porCajaCosto = max(1, (int)($producto['unidad_cerrada'] ?? 1));
                 $porIntermedioCosto = max(1, (int)($producto['unidades_por_intermedio'] ?? 1));
 
                 if ($tipoVenta === 'FRACCION_DECIMAL') {
-                    // Venta por fracción decimal: precio * cantidad decimal
+                    // Venta por fracciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n decimal: precio * cantidad decimal
                     $cantDec = (float)($det['cantidad_decimal'] ?? 0);
                     if ($cantDec <= 0) {
                         throw new \RuntimeException('La cantidad vendida debe ser mayor que cero.');
@@ -287,7 +295,7 @@ class Factura
                     $det['subtotal'] = $det['precio_unitario'] * $cantDec;
                     $det['ganancia'] = ($det['precio_unitario'] - $costoUnidad) * $cantDec;
                 } else {
-                    // Cajas a precio de caja, nivel intermedio a su precio y unidades mínimas a su precio
+                    // Cajas a precio de caja, nivel intermedio a su precio y unidades mÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­nimas a su precio
                     $cantUnd = max(0, (int)($det['cantidad_unidad'] ?? 0));
                     $cantFrac = max(0, (int)($det['cantidad_fraccion'] ?? 0));
                     $cantInter = max(0, (int)($det['cantidad_intermedia'] ?? 0));
@@ -310,7 +318,7 @@ class Factura
                         throw new \RuntimeException('El producto no tiene configurado el nivel intermedio de venta.');
                     }
 
-                    // Costo de cada presentación: la caja y el nivel intermedio agrupan unidades mínimas
+                    // Costo de cada presentaciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n: la caja y el nivel intermedio agrupan unidades mÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­nimas
                     $costoCaja = $costoUnidad * $porCajaCosto;
                     $costoIntermedio = $costoUnidad * $porIntermedioCosto;
 
@@ -322,35 +330,123 @@ class Factura
                         + ($cantFrac * ($precioInterno - $costoUnidad));
                 }
 
-                // Unidades mínimas que realmente salen del inventario. Vender un
+                // Unidades mÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­nimas que realmente salen del inventario. Vender un
                 // sobre de una caja cerrada abre la caja y consume de sus unidades.
                 if ($tipoVenta === 'FRACCION_DECIMAL') {
                     $det['unidades_inventario'] = (float)($det['cantidad_decimal'] ?? 0);
                 } else {
-                    // Todo el inventario se lleva en la unidad mínima:
-                    // cajas × unidades por caja + nivel intermedio × unidades por nivel + sueltas.
+                    // Todo el inventario se lleva en la unidad mÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­nima:
+                    // cajas ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â unidades por caja + nivel intermedio ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â unidades por nivel + sueltas.
                     $porCajaInv = max(1, (int)($producto['unidad_cerrada'] ?? 1));
                     $porIntermedioInv = max(1, (int)($producto['unidades_por_intermedio'] ?? 1));
                     $det['unidades_inventario'] = (max(0, (int)($det['cantidad_unidad'] ?? 0)) * $porCajaInv)
                         + (max(0, (int)($det['cantidad_intermedia'] ?? 0)) * $porIntermedioInv)
                         + max(0, (int)($det['cantidad_fraccion'] ?? 0));
                 }
-                $det['iva_valor'] = $det['subtotal'] * ($det['iva'] / 100);
-                $det['total'] = $det['subtotal'] + $det['iva_valor'];
+                $det['subtotal_bruto'] = self::redondear((float)$det['subtotal']);
+                $det['descuento'] = 0.0;
+                $det['subtotal'] = $det['subtotal_bruto'];
+                $det['iva_valor'] = 0.0;
+                $det['total'] = 0.0;
 
-                $subtotal += $det['subtotal'];
-                $totalIva += $det['iva_valor'];
-                $totalGanancia += $det['ganancia'];
+                $subtotalBruto += $det['subtotal_bruto'];
+                $totalGanancia += self::redondear((float)$det['ganancia']);
             }
             unset($det);
 
-            $total = round($subtotal + $totalIva, 2);
-            if ($descuento > $total) {
-                throw new \RuntimeException('El descuento no puede superar el total de la venta.');
+            // Art. 454 E.T.: el descuento efectivo se resta de la base gravable
+            // ANTES de calcular el IVA. El descuento por codigo se distribuye
+            // solo entre los productos a los que aplica; el descuento manual
+            // entre todas las lineas, en proporcion a su subtotal.
+            $descuentoCodigoMonto = 0.0;
+            $descuentoManual = 0.0;
+            if ($descuentoConfig !== null) {
+                $descuentoCodigoMonto = self::redondear((float)$descuentoConfig['monto']);
+                $descuentoManual = self::redondear(max(0, $descuento - $descuentoCodigoMonto));
+            } else {
+                $descuentoManual = $descuento;
             }
-            $totalPagar = round($total - $descuento, 2);
-            // El descuento sale de la ganancia: si no, el reporte muestra más utilidad de la real
-            $totalGanancia -= $descuento;
+
+            $idsAplican = [];
+            if ($descuentoConfig !== null) {
+                foreach (($descuentoConfig['aplica'] ?? []) as $ap) {
+                    $idsAplican[(int)($ap['id_producto'] ?? 0)] = true;
+                }
+            }
+            $baseCodigo = 0.0;
+            $baseManual = 0.0;
+            foreach ($detalles as $d) {
+                $id = (int)($d['id_producto'] ?? 0);
+                if ($idsAplican && isset($idsAplican[$id])) {
+                    $baseCodigo += (float)$d['subtotal_bruto'];
+                }
+                $baseManual += (float)$d['subtotal_bruto'];
+            }
+            if ($descuentoCodigoMonto > 0 && $baseCodigo <= 0) {
+                throw new \RuntimeException('El descuento no aplica a los productos de la venta.');
+            }
+            if ($descuentoManual > $baseManual) {
+                throw new \RuntimeException('El descuento no puede superar el subtotal de la venta.');
+            }
+
+            $descuentoCodigoAsignado = 0.0;
+            $descuentoManualAsignado = 0.0;
+            $ultimoAplicaCodigo = -1;
+            $ultimoManual = -1;
+            foreach ($detalles as $i => $d) {
+                $id = (int)($d['id_producto'] ?? 0);
+                if ($idsAplican && isset($idsAplican[$id])) {
+                    $ultimoAplicaCodigo = $i;
+                }
+                if ((float)$d['subtotal_bruto'] > 0) {
+                    $ultimoManual = $i;
+                }
+            }
+            $descuentoLinea = [];
+            foreach ($detalles as $i => $d) {
+                $bruto = (float)$d['subtotal_bruto'];
+                $desc = 0.0;
+                if ($descuentoCodigoMonto > 0 && $baseCodigo > 0 && isset($idsAplican[(int)($d['id_producto'] ?? 0)])) {
+                    $parte = $i === $ultimoAplicaCodigo
+                        ? self::redondear($descuentoCodigoMonto - $descuentoCodigoAsignado)
+                        : self::redondear($descuentoCodigoMonto * ($bruto / $baseCodigo));
+                    $desc += $parte;
+                    $descuentoCodigoAsignado += $parte;
+                }
+                if ($descuentoManual > 0 && $baseManual > 0 && $bruto > 0) {
+                    $parte = $i === $ultimoManual
+                        ? self::redondear($descuentoManual - $descuentoManualAsignado)
+                        : self::redondear($descuentoManual * ($bruto / $baseManual));
+                    $desc += $parte;
+                    $descuentoManualAsignado += $parte;
+                }
+                $descuentoLinea[$i] = self::redondear(max(0, min($bruto, $desc)));
+            }
+
+            $subtotal = 0.0;
+            $totalIva = 0.0;
+            $descuentoTotal = 0.0;
+            foreach ($detalles as $i => &$det) {
+                $desc = $descuentoLinea[$i] ?? 0.0;
+                $baseNeta = self::redondear(max(0, (float)$det['subtotal_bruto'] - $desc));
+                $det['descuento'] = $desc;
+                $det['subtotal'] = $baseNeta;
+                $det['iva_valor'] = self::redondear($baseNeta * ((float)$det['iva'] / 100));
+                $det['total'] = self::redondear($baseNeta + $det['iva_valor']);
+
+                $subtotal += $baseNeta;
+                $totalIva += $det['iva_valor'];
+                $descuentoTotal += $desc;
+                // El descuento sale de la ganancia: si no, el reporte muestra mas utilidad de la real
+                $totalGanancia -= $desc;
+            }
+            unset($det);
+
+            $subtotal = self::redondear($subtotal);
+            $totalIva = self::redondear($totalIva);
+            $descuentoTotal = self::redondear($descuentoTotal);
+            $totalPagar = self::redondear($subtotal + $totalIva);
+            $totalGanancia = self::redondear((float)$totalGanancia);
 
             // Pagos fraccionados: el cliente puede pagar con varias formas
             $infoPagos    = $this->procesarPagos($data, $totalPagar, $ventaCredito);
@@ -386,7 +482,7 @@ class Factura
                     'total' => $totalPagar,
                     'pago'  => $pagoRecibido,
                     'cambio'=> $cambio,
-                    'desc'  => $descuento,
+                    'desc'  => $descuentoTotal,
                     'idesc' => $descuentoConfig !== null ? (int)$descuentoConfig['descuento']['id_descuento'] : null,
                     'desccod' => $descuentoConfig !== null ? $descuentoCodigo : null,
                     'gan'   => $totalGanancia,
@@ -399,9 +495,9 @@ class Factura
                     "INSERT INTO vb_detalle_facturas
                         (id_factura, id_producto, descripcion, cantidad_unidad, cantidad_fraccion,
                          cantidad_intermedia, precio_unitario, iva, iva_valor, subtotal, total, cantidad_decimal,
-                         unidades_inventario)
+                         unidades_inventario, descuento)
                      VALUES
-                        (:fac, :prod, :desc, :cu, :cf, :ci, :pu, :iva, :ivav, :sub, :tot, :cd, :ui)",
+                        (:fac, :prod, :desc, :cu, :cf, :ci, :pu, :iva, :ivav, :sub, :tot, :cd, :ui, :des)",
                     [
                         'fac'  => $idFactura,
                         'prod' => $det['id_producto'],
@@ -416,6 +512,7 @@ class Factura
                         'tot'  => $det['total'],
                         'cd'   => (float)($det['cantidad_decimal'] ?? 0),
                         'ui'   => (float)($det['unidades_inventario'] ?? 0),
+                        'des'  => (float)($det['descuento'] ?? 0),
                     ]
                 );
 
@@ -426,7 +523,7 @@ class Factura
                 );
 
                 if ($inv) {
-                    // Obtener configuración de fracción del producto
+                    // Obtener configuraciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n de fracciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n del producto
                     $prodInv = $this->db->fetchOne(
                         "SELECT tipo_venta FROM vb_productos WHERE id_producto = :id",
                         ['id' => $det['id_producto']]
@@ -435,11 +532,11 @@ class Factura
                     $cantDec = (float)($det['cantidad_decimal'] ?? 0);
 
                     if ($tipoVentaInv === 'FRACCION_DECIMAL') {
-                        // Producto con venta por fracción decimal
+                        // Producto con venta por fracciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n decimal
                         $nuevaFrac = (float)$inv['fraccion'] - $cantDec;
                         $nuevaUnd = (int)$inv['unidad'];
 
-                        // Si fracción queda negativa, convertir desde unidades
+                        // Si fracciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n queda negativa, convertir desde unidades
                         if ($nuevaFrac < 0) {
                             $unidadesNecesarias = ceil(abs($nuevaFrac));
                             $nuevaUnd = max(0, $nuevaUnd - $unidadesNecesarias);
@@ -451,12 +548,12 @@ class Factura
                         $movUnd = 0;
                         $movFrac = -$cantDec;
                     } else {
-                        // Todo el inventario se lleva en la unidad mínima
+                        // Todo el inventario se lleva en la unidad mÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­nima
                         $totalInternas = (int)($det['unidades_inventario'] ?? 0);
                         if ($totalInternas > (int)$inv['unidad']) {
                             throw new \RuntimeException(
                                 'Stock insuficiente: se requieren ' . $totalInternas
-                                . ' unidades mínimas y hay ' . (int)$inv['unidad'] . '.'
+                                . ' unidades mÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â­nimas y hay ' . (int)$inv['unidad'] . '.'
                             );
                         }
                         $nuevaUnd = (int)$inv['unidad'] - $totalInternas;
@@ -487,7 +584,7 @@ class Factura
                 }
             }
 
-            // Detalle de los pagos: uno por cada forma con que pagó el cliente
+            // Detalle de los pagos: uno por cada forma con que pagÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³ el cliente
             foreach ($pagos as $p) {
                 $this->db->insert(
                     "INSERT INTO vb_facturas_pagos (id_factura, metodo, monto, referencia, id_usuario, id_turno, created_at)
@@ -536,6 +633,9 @@ class Factura
                 'pagos'      => $pagos,
                 'id_credito' => $idCredito,
                 'saldo_credito' => $saldoCredito,
+                'subtotal'   => $subtotal,
+                'total_iva'  => $totalIva,
+                'descuento'  => $descuentoTotal,
             ];
 
         } catch (\Exception $e) {
@@ -547,7 +647,7 @@ class Factura
     private function validarClienteCredito(int $idCliente): void
     {
         if ($idCliente <= 0) {
-            throw new \RuntimeException('Selecciona un cliente activo para registrar una venta a crédito.');
+            throw new \RuntimeException('Selecciona un cliente activo para registrar una venta a crÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©dito.');
         }
 
         $cliente = $this->db->fetchOne(
@@ -558,10 +658,10 @@ class Factura
             throw new \RuntimeException('El cliente seleccionado no existe.');
         }
         if (mb_strtoupper(trim((string)$cliente['nombre']), 'UTF-8') === 'CLIENTE GENERAL') {
-            throw new \RuntimeException('Las ventas a crédito requieren un cliente distinto de CLIENTE GENERAL.');
+            throw new \RuntimeException('Las ventas a crÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©dito requieren un cliente distinto de CLIENTE GENERAL.');
         }
         if ((int)$cliente['activo'] !== 1) {
-            throw new \RuntimeException('El cliente seleccionado está inactivo.');
+            throw new \RuntimeException('El cliente seleccionado estÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ inactivo.');
         }
     }
 
@@ -574,7 +674,7 @@ class Factura
         $fecha = trim((string)$fecha);
         $fechaValida = DateTimeImmutable::createFromFormat('!Y-m-d', $fecha);
         if (!$fechaValida || $fechaValida->format('Y-m-d') !== $fecha) {
-            throw new \RuntimeException('La fecha de vencimiento no es válida.');
+            throw new \RuntimeException('La fecha de vencimiento no es vÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡lida.');
         }
 
         return $fecha;
@@ -618,7 +718,7 @@ class Factura
     }
 
     /**
-     * Obtener factura con detalles (incluye cantidades restantes para devolución)
+     * Obtener factura con detalles (incluye cantidades restantes para devoluciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n)
      */
     /** @return array<string, mixed>|null */
     public function obtenerConDetalle(int $id): ?array
@@ -629,6 +729,7 @@ class Factura
                     t.id_usuario AS id_vendedor_turno,
                     e.nombre AS empresa_nombre, e.nit AS empresa_nit,
                     cr.fecha_fin AS fecha_vencimiento, cr.saldo_pendiente AS saldo_credito,
+                    (f.subtotal + f.total_iva) AS subtotal_bruto,
                     (SELECT SUM(pg.monto) FROM vb_facturas_pagos pg WHERE pg.id_factura = f.id_factura)
                         AS total_pagos_registrados
              FROM vb_facturas f
@@ -669,10 +770,15 @@ class Factura
             ['id' => $id]
         );
 
+        foreach ($detalles as &$detalleFactura) {
+            $detalleFactura['descuento'] = (float)($detalleFactura['descuento'] ?? 0);
+            $detalleFactura['subtotal_bruto'] = self::redondear((float)($detalleFactura['subtotal'] ?? 0) + $detalleFactura['descuento']);
+        }
+        unset($detalleFactura);
         $factura['detalles'] = $detalles;
 
         // Detalle de pagos: sirve para mostrar el desglose cuando la venta se
-        // pagó con varias formas (efectivo + Nequi, por ejemplo)
+        // pagÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³ con varias formas (efectivo + Nequi, por ejemplo)
         $factura['pagos'] = $this->db->select(
             "SELECT id_pago, metodo, monto, referencia, created_at
              FROM vb_facturas_pagos
@@ -707,7 +813,7 @@ class Factura
             ELSE GREATEST(f.total - COALESCE(pagos.total_pagado, f.pago_recibido, 0), 0)
         END";
 
-        // Búsqueda general
+        // BÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Âºsqueda general
         if (!empty($filtros['search'])) {
             $where .= " AND (f.codigo LIKE :s1 OR c.nombre LIKE :s2 OR c.documento LIKE :s3)";
             $params['s1'] = "%{$filtros['search']}%";
@@ -721,7 +827,7 @@ class Factura
             $params['tipo'] = $filtros['tipo'];
         }
 
-        // Por método de pago
+        // Por mÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©todo de pago
         if (!empty($filtros['tipo_pago'])) {
             $where .= " AND f.tipo_pago = :tp";
             $params['tp'] = $filtros['tipo_pago'];
@@ -736,7 +842,7 @@ class Factura
         $estadoPago = strtoupper(trim((string)($filtros['estado_pago'] ?? '')));
         if ($estadoPago !== '') {
             if (!in_array($estadoPago, ['PENDIENTE', 'PAGADA', 'EN MORA'], true)) {
-                throw new \InvalidArgumentException('El estado de pago seleccionado no es válido.');
+                throw new \InvalidArgumentException('El estado de pago seleccionado no es vÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡lido.');
             }
 
             $where .= " AND f.estado IN ('ACTIVA', 'ACTIVO')";
@@ -760,7 +866,7 @@ class Factura
             $params['ffin'] = $filtros['fecha_fin'];
         }
 
-        // Por código exacto
+        // Por cÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³digo exacto
         if (!empty($filtros['codigo'])) {
             $where .= " AND f.codigo = :cod";
             $params['cod'] = (int)$filtros['codigo'];
@@ -774,13 +880,13 @@ class Factura
 
         // Por caja: cada factura queda atada a la caja (usuario con rol de
         // caja) que la hizo. Se filtra por el usuario del turno o por el
-        // vendedor que la registró.
+        // vendedor que la registrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³.
         if (!empty($filtros['id_caja'])) {
             $where .= " AND (t.id_usuario = :caja OR f.id_vendedor = :caja2)";
             $params['caja'] = (int)$filtros['id_caja'];
             $params['caja2'] = (int)$filtros['id_caja'];
         }
-        // Por turno: cada factura queda atada al turno configurado (código)
+        // Por turno: cada factura queda atada al turno configurado (cÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³digo)
         // en el que se hizo.
         if (!empty($filtros['id_turno_codigo'])) {
             $where .= " AND tc.codigo = :turno_codigo";
@@ -852,7 +958,7 @@ class Factura
 
     /**
      * Anular una factura (devuelve productos al inventario)
-     * Para facturas ELECTRONICA se requiere generar Nota Crédito ante la DIAN.
+     * Para facturas ELECTRONICA se requiere generar Nota CrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©dito ante la DIAN.
      */
     public function anular(int $id): void
     {
@@ -862,11 +968,11 @@ class Factura
         );
         if (!$factura) throw new \RuntimeException('Factura no encontrada o ya anulada');
 
-        // Validar factura electrónica
+        // Validar factura electrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³nica
         if ($factura['tipo'] === 'ELECTRONICA') {
             throw new \RuntimeException(
-                'Las facturas electrónicas no se pueden anular directamente. ' .
-                'Debe generar una Nota Crédito desde el módulo de facturación electrónica.'
+                'Las facturas electrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³nicas no se pueden anular directamente. ' .
+                'Debe generar una Nota CrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©dito desde el mÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³dulo de facturaciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n electrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³nica.'
             );
         }
 
@@ -879,7 +985,7 @@ class Factura
             foreach ($detalles as $det) {
                 $cantDec = (float)($det['cantidad_decimal'] ?? 0);
                 if ($cantDec > 0) {
-                    // Producto con fracción decimal: devolver al stock fraccionado
+                    // Producto con fracciÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³n decimal: devolver al stock fraccionado
                     $this->db->executeAffected(
                         "UPDATE vb_inventario SET fraccion = fraccion + :f WHERE id_producto = :id",
                         ['f' => $cantDec, 'id' => $det['id_producto']]

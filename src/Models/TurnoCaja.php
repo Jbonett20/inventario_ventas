@@ -45,7 +45,7 @@ class TurnoCaja
             'SELECT tipo FROM vb_usuarios WHERE id_usuario = :id',
             ['id' => $idUsuario]
         );
-        if ($usuario !== null && (int)$usuario['tipo'] !== 1) {
+        if ($usuario !== null && !in_array((int)$usuario['tipo'], [0, 1], true)) {
             return ['estado' => 'ACTIVO', 'turno' => null, 'mensaje' => ''];
         }
         $turno = $this->obtenerAbierto($idUsuario);
@@ -233,8 +233,8 @@ class TurnoCaja
             if (!$usuario) {
                 throw new DomainException('El cajero no existe.');
             }
-            if ((int)$usuario['tipo'] !== 1) {
-                throw new DomainException('Solo los cajeros tienen turno de caja. El administrador no necesita turno para operar.');
+            if (!in_array((int)$usuario['tipo'], [0, 1], true)) {
+                throw new DomainException('Solo los cajeros y administradores pueden tener turno de caja.');
             }
 
             $turnoActivo = $this->db->fetchOne(
@@ -423,8 +423,8 @@ class TurnoCaja
             if (!$usuario) {
                 throw new DomainException('El cajero no existe.');
             }
-            if ((int)$usuario['tipo'] !== 1) {
-                throw new DomainException('Solo los cajeros tienen turno de caja. El administrador no necesita turno para operar.');
+            if (!in_array((int)$usuario['tipo'], [0, 1], true)) {
+                throw new DomainException('Solo los cajeros y administradores pueden tener turno de caja.');
             }
 
             $turno = $this->db->fetchOne(

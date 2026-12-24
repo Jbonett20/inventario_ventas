@@ -206,7 +206,7 @@
                             <select class="form-select" name="id_iva" id="p_iva">
                                 <option value="">Seleccione...</option>
                                 <?php foreach ($catalogos['ivas'] ?? [] as $iva): ?>
-                                <option value="<?= $iva['id_iva'] ?>"><?= \SIG\Core\View::esc($iva['nombre'] ?: $iva['iva'] . '%') ?></option>
+                                <option value="<?= $iva['id_iva'] ?>" data-iva="<?= (float)$iva['iva'] ?>"><?= \SIG\Core\View::esc($iva['nombre'] ?: $iva['iva'] . '%') ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -332,6 +332,14 @@
 
                         <!-- Precios -->
                         <div class="col-md-3">
+                            <label class="form-label fw-semibold" id="p_venta_simulada_label">Precio Venta Simulado</label>
+                            <div class="input-group">
+                                <span class="input-group-text">$</span>
+                                <input type="number" class="form-control" id="p_venta_simulada" step="0.01" min="0" oninput="actualizarSimulacionVenta()">
+                            </div>
+                            <small class="text-muted" id="p_venta_simulada_ayuda">Precio final con IVA incluido</small>
+                        </div>
+                        <div class="col-md-3">
                             <label class="form-label fw-semibold" id="p_compra_label">Precio Compra</label>
                             <div class="input-group">
                                 <span class="input-group-text">$</span>
@@ -343,9 +351,10 @@
                             <label class="form-label fw-semibold" id="p_venta_label">Precio Venta</label>
                             <div class="input-group">
                                 <span class="input-group-text">$</span>
-                                <input type="number" class="form-control" name="valor_venta" id="p_venta" step="0.01" min="0" onchange="calcularRentabilidad()">
+                                <input type="number" class="form-control bg-light" name="valor_venta" id="p_venta" step="0.01" min="0" readonly onchange="calcularRentabilidad()">
                             </div>
                             <small class="text-muted" id="p_venta_ayuda"></small>
+                            <div class="small text-muted mt-1" id="p_iva_venta_ayuda"></div>
                         </div>
 
                         <!-- Precio unidad interna / Stock mínimo -->
@@ -692,9 +701,22 @@
 <script>
 let currentPage = 1;
 
+function ivaSeleccionado() {
+    return parseFloat($('#p_iva option:selected').data('iva')) || 0;
+}
+
+function actualizarSimulacionVenta() {
+    var simulada = parseFloat($('#p_venta_simulada').val()) || 0;
+    var iva = ivaSeleccionado();
+    var base = simulada > 0 ? simulada / (1 + iva / 100) : 0;
+    $('#p_venta').val(base > 0 ? base.toFixed(2) : '');
+    calcularRentabilidad();
+}
+
 function calcularRentabilidad() {
     var compra = parseFloat($('#p_compra').val()) || 0;
     var venta = parseFloat($('#p_venta').val()) || 0;
+    var iva = ivaSeleccionado();
     // El costo es por unidad interna y el precio de venta es por caja:
     // el costo de la caja se obtiene multiplicando por las unidades que trae.
     var porCaja = parseInt($('#p_unidad_cerrada').val(), 10) || 1;
@@ -703,10 +725,14 @@ function calcularRentabilidad() {
     if (tipo !== 'FRACCION_DECIMAL' && porCaja > 1) {
         costoVenta = compra * porCaja;
     }
+    var ivaVenta = venta * (iva / 100);
+    $('#p_iva_venta_ayuda').text(venta > 0 && iva > 0
+        ? 'IVA ' + iva + '%: $' + formatoNumero(ivaVenta) + ' · Total venta: $' + formatoNumero(venta + ivaVenta)
+        : '');
     if (compra > 0 && venta > 0 && costoVenta > 0) {
         // Rentabilidad sobre el costo (markup): (venta − costo) / costo.
         var rent = ((venta - costoVenta) / costoVenta) * 100;
-        $('#p_rentabilidad').val(rent.toFixed(2));
+        $('#p_rentabilidad').val(rent.toFixed(1));
     } else {
         $('#p_rentabilidad').val('');
     }
@@ -893,7 +919,9 @@ function actualizarPreviewPresentacion() {
 
 $(document).on('change', '#p_unidad_medida', actualizarPreviewPresentacion);
 $(document).on('change', '#p_fraccion', actualizarAyudaEquivalencia);
-$(document).on('change input', '#p_unidad_cerrada, #p_compra, #p_venta, #p_tipo_venta', calcularRentabilidad);
+$(document).on('change input', '#p_unidad_cerrada, #p_compra, #p_tipo_venta', calcularRentabilidad);
+$(document).on('change input', '#p_iva', actualizarSimulacionVenta);
+$(document).on('input', '#p_venta_simulada', actualizarSimulacionVenta);
 $(document).on('keyup', '#p_cantidad_por_unidad', actualizarPreviewPresentacion);
 $(document).on('change', '#p_cantidad_por_unidad', actualizarPreviewPresentacion);
 // Si el usuario escribe manualmente en presentación, desactivar auto
@@ -994,9 +1022,7 @@ function verImagenGrande(src) {
     $('#modalVerImagen').modal('show');
 }
 
-function formatoNumero(n) {
-    return parseFloat(n || 0).toLocaleString('es-CO', { minimumFractionDigits: 0 });
-}
+function formatoNumero(n) { return parseFloat(n || 0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 
 function getTipoVentaLabel(tipo) {
     var labels = {
@@ -1137,6 +1163,9 @@ function editarProducto(id) {
         $('#p_valor_intermedio').val(formaVenta === 'CAJA_INTERMEDIO' ? valorIntermedio : '');
         $('#p_compra').val(p.valor_compra);
         $('#p_venta').val(p.valor_venta);
+        $('#p_venta_simulada').val(parseFloat(p.valor_venta) > 0
+            ? (parseFloat(p.valor_venta) * (1 + (parseFloat(p.iva_valor) || 0) / 100)).toFixed(2)
+            : '');
         $('#p_valor_unidad').val(p.valor_unidad);
         $('#p_stock_minimo').val(p.stock_minimo);
         $('#p_rentabilidad').val(p.rentabilidad);
@@ -1201,6 +1230,8 @@ function limpiarModalProducto() {
     $('#p_imagen_preview').html('<i class="fas fa-camera text-muted" style="font-size:24px"></i>');
     $('#p_imagen_url').val('');
     $('#p_rentabilidad').val('');
+    $('#p_venta_simulada').val('');
+    $('#p_iva_venta_ayuda').text('');
     $('#p_tipo_venta_ayuda').text('Se vende por unidades sueltas');
     $('#p_compra_label').text('Precio Compra');
     $('#p_compra_ayuda').text('Costo de una unidad');

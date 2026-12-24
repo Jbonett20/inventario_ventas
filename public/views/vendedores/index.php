@@ -506,7 +506,7 @@ var vendedoresDatos = [];
 var timerVendBusq;
 
 function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
-function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
+function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 
 // ============================================================
 // TAB 1: CATÁLOGO DE VENDEDORES
@@ -748,7 +748,7 @@ function exportarReporteVend() {
 var contableIniciado = false;
 
 function moneyContable(n) {
-    return '$' + parseFloat(n || 0).toLocaleString('es-CO', {minimumFractionDigits:0, maximumFractionDigits:0});
+    return '$' + parseFloat(n || 0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1});
 }
 function fechaContable(v) {
     if (!v) return '';

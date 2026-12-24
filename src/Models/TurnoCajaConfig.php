@@ -178,8 +178,8 @@ class TurnoCajaConfig
         if ($cajero === null) {
             throw new DomainException('El cajero seleccionado no existe.');
         }
-        if ((int)$cajero['tipo'] !== 1) {
-            throw new InvalidArgumentException('El turno solo puede asignarse a un cajero.');
+        if (!in_array((int)$cajero['tipo'], [0, 1], true)) {
+            throw new InvalidArgumentException('El turno solo puede asignarse a un cajero o administrador.');
         }
         $hoy = date('Y-m-d');
         if ((int)$cajero['estado'] !== 0

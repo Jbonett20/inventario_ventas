@@ -211,7 +211,7 @@
 var reporteTurnos = null;
 
 function escTurno(s) { if (s === null || s === undefined) return ''; return $('<div>').text(s).html(); }
-function moneyTurno(n) { return '$' + parseFloat(n || 0).toLocaleString('es-CO', {minimumFractionDigits:0, maximumFractionDigits:0}); }
+function moneyTurno(n) { return '$' + parseFloat(n || 0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 function fechaHoraTurno(v) {
     if (!v) return '<span class="text-muted">—</span>';
     var partes = String(v).replace('T', ' ').split(' ');

@@ -58,7 +58,8 @@ if (!$autoloadLoaded) {
 // ============================================================
 
 if (file_exists(__DIR__ . '/../.env')) {
-    $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/..');
+    // createUnsafeImmutable incluye PutenvAdapter, así getenv() también ve las variables.
+    $dotenv = Dotenv\Dotenv::createUnsafeImmutable(__DIR__ . '/..');
     $dotenv->safeLoad();
 }
 

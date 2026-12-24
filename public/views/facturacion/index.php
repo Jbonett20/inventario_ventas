@@ -67,7 +67,11 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
                 <p class="text-muted mb-3">No puedes facturar ni realizar operaciones de caja hasta que el administrador abra tu turno con su base diaria.</p>
                 <div class="alert alert-light border py-2 mb-0 small">
                     <i class="fas fa-info-circle me-1 text-primary"></i>
-                    Solicita al administrador que abra tu turno desde <strong>Configuración de Turnos</strong>.
+                    <?php if (\SIG\Middleware\RoleMiddleware::isAdmin()): ?>
+                        Crea y abre tu propio turno desde <a href="<?= $basePath ?>/turnos/configuracion" class="fw-semibold">Configuración de Turnos</a> para poder facturar.
+                    <?php else: ?>
+                        Solicita al administrador que abra tu turno desde <strong>Configuración de Turnos</strong>.
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
         </div>
@@ -76,7 +80,7 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
 <?php endif; ?>
 
 <div class="row g-3">
-    <!-- COLUMNA IZQUIERDA: Productos y bÃºsqueda -->
+    <!-- COLUMNA IZQUIERDA: Productos y búsqueda -->
     <div class="col-lg-8">
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-body">
@@ -641,7 +645,7 @@ function actualizarReloj() {
 setInterval(actualizarReloj, 1000);
 actualizarReloj();
 
-// ===== DETECCIÃ“N DE ESCÃNER DE CÃ“DIGO DE BARRAS =====
+// ===== DETECCIÓN DE ESCÁNER DE CÓDIGO DE BARRAS =====
 var scannerTimer;
 var scannerBuffer = '';
 var scannerLastTime = 0;
@@ -716,7 +720,7 @@ $(document).on('keydown', function(e) {
     scannerTimer = setTimeout(function() { scannerBuffer = ''; }, 200);
 });
 
-// ===== BÃšSQUEDA DE PRODUCTOS (manual) =====
+// ===== BÚSQUEDA DE PRODUCTOS (manual) =====
 var timerBusqueda;
 $('#buscarProducto').on('keyup', function(e) {
     if (e.key === 'Enter') return; // Ya lo manejamos arriba
@@ -842,7 +846,7 @@ function nombreNivelIntermedio(p) {
 // unidades mínimas según su configuración de empaque.
 function textoDisponibleProducto(p, unidades) {
     if (p.tipo_venta === 'FRACCION_DECIMAL') {
-        return (parseFloat(unidades) || 0).toFixed(2) + ' ' + (p.unidad_medida || 'und');
+        return (parseFloat(unidades) || 0).toFixed(1) + ' ' + (p.unidad_medida || 'und');
     }
     var porCaja = unidadesPorCajaCompleta(p);
     if (porCaja <= 1) {
@@ -890,7 +894,7 @@ function etiquetaUnidadMinima(p) {
 }
 function textoStockProducto(p, stock) {
     if (p.tipo_venta === 'FRACCION_DECIMAL') {
-        return stock.toFixed(2) + ' ' + (p.unidad_medida || 'und');
+        return stock.toFixed(1) + ' ' + (p.unidad_medida || 'und');
     }
     var intermedios = parseInt(p.unidades_intermedias, 10) || 0;
     if (intermedios > 0) {
@@ -905,7 +909,7 @@ let prodPagina = 1;
 let prodSearch = '';
 
 function escHtml2(s) { if (!s) return ''; return $('<div>').text(s).html(); }
-function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
+function formatoNumero(n) { return (Math.round((parseFloat(n) || 0) * 100) / 100).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 
 // ===== PRODUCTOS PAGINADOS =====
 function cargarProductosPos() {
@@ -1142,8 +1146,6 @@ function actualizarCarrito() {
     } else {
         $('#filaVacia').hide();
         $('#itemsCount').text(carrito.length);
-        $('#btnFacturar').prop('disabled', !<?= $puedeOperar ? 'true' : 'false' ?>);
-        $('#btnFacturarFE').prop('disabled', !<?= $puedeOperar ? 'true' : 'false' ?>);
 
         $.each(carrito, function(i, p) {
             var esDecimal = p.tipo_venta === 'FRACCION_DECIMAL';
@@ -1312,9 +1314,9 @@ function actualizarCarrito() {
     $('#thColIntermedia').toggleClass('d-none', !hayPastillas);
     $('#thColUnidades').toggleClass('d-none', !haySueltas && !hayPastillas);
 
-    var descuentoManual = <?= ($puedeDescuento ?? false) ? 'true' : 'false' ?> ? (parseFloat($('#descuentoValor').val()) || 0) : 0;
-    var descuento = descuentoManual + descuentoAplicado.monto;
-    var totalFinal = total - descuento;
+    var descuentoManual = <?= ($puedeDescuento ?? false) ? 'true' : 'false' ?> ? redondearDos($('#descuentoValor').val()) : 0;
+    var descuento = redondearDos(descuentoManual + descuentoAplicado.monto);
+    var totalFinal = redondearDos(total - descuento);
 
     if (descuentoAplicado.monto > 0 || descuentoManual > 0) {
         $('#descuentoRow').show();
@@ -1324,12 +1326,13 @@ function actualizarCarrito() {
         $('#descuentoRow').hide();
     }
 
-    $('#lblSubtotal').text('$' + formatoNumero(subtotal));
-    $('#lblIva').text('$' + formatoNumero(totalIva));
+    $('#lblSubtotal').text('$' + formatoNumero(redondearDos(subtotal)));
+    $('#lblIva').text('$' + formatoNumero(redondearDos(totalIva)));
     $('#lblTotal').text('$' + formatoNumero(totalFinal > 0 ? totalFinal : 0));
 
     calcularCambio();
     programarRevalidacionDescuento();
+    actualizarBotonesFacturar();
 }
 
 function cambiarCantidad(id, val, tipo) {
@@ -1544,16 +1547,21 @@ function metodoSeleccionado() {
 }
 
 function totalAPagar() {
-    var totalTexto = $('#lblTotal').text().replace(/[^0-9]/g, '');
-    return parseFloat(totalTexto) || 0;
+    var totalTexto = $('#lblTotal').text().replace(/[^0-9.,-]/g, '');
+    var normalizado = totalTexto.replace(/\./g, '').replace(',', '.');
+    return Math.round((parseFloat(normalizado) || 0) * 100) / 100;
 }
 
 function totalPagado() {
     return pagos.reduce(function(s, p) { return s + (parseFloat(p.monto) || 0); }, 0);
 }
 
+function redondearDos(n) {
+    return Math.round((parseFloat(n) || 0) * 100) / 100;
+}
+
 function agregarPago() {
-    var monto = parseFloat($('#pagoMonto').val()) || 0;
+    var monto = redondearDos($('#pagoMonto').val());
     if (monto <= 0) { PNotify.error({ text: 'Escriba el monto del pago' }); return; }
 
     pagos.push({ metodo: metodoSeleccionado(), monto: monto });
@@ -1576,10 +1584,19 @@ function quitarPago(i) {
     calcularCambio();
 }
 
+function actualizarBotonesFacturar() {
+    var puede = <?= $puedeOperar ? 'true' : 'false' ?>;
+    var pagado = redondearDos(totalPagado());
+    var listo = puede && carrito.length > 0 && pagado > 0;
+    $('#btnFacturar').prop('disabled', !listo);
+    $('#btnFacturarFE').prop('disabled', !listo);
+}
+
 function calcularCambio() {
     var total = totalAPagar();
-    var pagado = totalPagado();
-    var falta = total - pagado;
+    var pagado = redondearDos(totalPagado());
+    var falta = redondearDos(total - pagado);
+    actualizarBotonesFacturar();
 
     var html = '';
     $.each(pagos, function(i, p) {
@@ -1946,10 +1963,9 @@ function facturar(tipo) {
         return;
     }
 
-    // Si no agregaron pagos, se cobra todo con el método seleccionado
-    if (!pagos.length && !ventaCredito) {
-        pagos.push({ metodo: metodoSeleccionado(), monto: totalPagar });
-        calcularCambio();
+    if (totalPagado() <= 0) {
+        PNotify.error({ text: 'Ingresa el pago recibido antes de facturar' });
+        return;
     }
 
     if (!ventaCredito && totalPagado() + 0.009 < totalPagar) {
@@ -1960,7 +1976,7 @@ function facturar(tipo) {
     // El descuento se toma de lo que queda por cobrar; si ya se registraron
     // pagos por el total sin descuento, se ajusta el último pago para que
     // el cliente no pague de más (y la ganancia no quede inflada).
-    var descuentoVenta = (<?= ($puedeDescuento ?? false) ? 'true' : 'false' ?> ? (parseFloat($('#descuentoValor').val()) || 0) : 0) + descuentoAplicado.monto;
+    var descuentoVenta = redondearDos((<?= ($puedeDescuento ?? false) ? 'true' : 'false' ?> ? redondearDos($('#descuentoValor').val()) : 0) + descuentoAplicado.monto);
     if (descuentoAplicado.monto > 0) {
         // El descuento por código se recalcula con el carrito final antes de facturar.
         var sumaDesc = 0;
@@ -2045,7 +2061,7 @@ function facturar(tipo) {
     });
 }
 
-// ===== ENVÃO A DIAN (Factura Electrónica) =====
+// ===== ENVÍO A DIAN (Factura Electrónica) =====
 function enviarFE(idFactura, codigo) {
     PNotify.info({ text: 'Enviando factura #' + codigo + ' a la DIAN...', hide: false });
 
@@ -2076,7 +2092,7 @@ function enviarFE(idFactura, codigo) {
     });
 }
 
-// ===== TECLAS RÃPIDAS =====
+// ===== TECLAS RÁPIDAS =====
 $(document).on('keydown', function(e) {
     if (e.key === 'F1') { e.preventDefault(); $('#buscarProducto').focus().select(); }
     if (e.key === 'F2') { e.preventDefault(); facturar('NORMAL'); }
@@ -2093,7 +2109,7 @@ function recargarVista() {
     $('#buscarProducto').focus();
 }
 
-// Al inicio, cargar productos y enfocar bÃºsqueda
+// Al inicio, cargar productos y enfocar búsqueda
 $(function() {
     cargarProductosPos();
     $('#buscarProducto').focus();
@@ -2104,13 +2120,13 @@ $(function() {
     });
 });
 
-// Evitar submit con Enter en el input de bÃºsqueda que agregue producto
+// Evitar submit con Enter en el input de búsqueda que agregue producto
 $('#buscarProducto').on('keydown', function(e) {
     if (e.key === 'Enter') {
         e.preventDefault();
         var q = $(this).val().trim();
         if (q.length > 0) {
-            // Forzar bÃºsqueda y seleccionar primer resultado
+            // Forzar búsqueda y seleccionar primer resultado
             $('#resultadosBusqueda button:first').click();
         }
     }

@@ -3,7 +3,7 @@
         <div class="d-flex align-items-center justify-content-between mb-4">
             <div>
                 <h4 class="fw-bold mb-1"><i class="fas fa-file-invoice text-primary me-2"></i>Historial de Facturas</h4>
-                <p class="text-muted mb-0" id="historialSubtitulo"><?= \SIG\Middleware\RoleMiddleware::isCajero() ? 'Solo consulta de tus facturas. Las reimpresiones son copias.' : 'Consulta y gestión de todas las facturas' ?></p>
+                <p class="text-muted mb-0" id="historialSubtitulo"><?= \SIG\Middleware\RoleMiddleware::isCajero() ? 'Solo consulta de tus facturas. Las reimpresiones son copias.' : 'Consulta y gestiÃƒÂ³n de todas las facturas' ?></p>
             </div>
             <div class="d-flex gap-2">
                 <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('reportes.exportar')): ?>
@@ -25,7 +25,7 @@
                 <select class="form-select form-select-sm" id="filtroTipo">
                     <option value="">Todas</option>
                     <option value="NORMAL">Normales</option>
-                    <option value="ELECTRONICA">Electrónicas</option>
+                    <option value="ELECTRONICA">ElectrÃƒÂ³nicas</option>
                 </select>
             </div>
             <div class="col-md-2">
@@ -61,7 +61,7 @@
                 <button class="btn btn-outline-secondary btn-sm" onclick="limpiarFiltros()"><i class="fas fa-undo"></i></button>
             </div>
             <div class="col-md-2">
-                <label class="form-label small fw-semibold">Registros por página</label>
+                <label class="form-label small fw-semibold">Registros por pÃƒÂ¡gina</label>
                 <select class="form-select form-select-sm" id="perPageFact">
                     <option value="25" selected>25</option>
                     <option value="50">50</option>
@@ -79,10 +79,10 @@
                 </select>
             </div>
             <div class="col-md-4">
-                <input type="text" class="form-control form-control-sm" id="filtroSearch" placeholder="Buscar por código, cliente o documento...">
+                <input type="text" class="form-control form-control-sm" id="filtroSearch" placeholder="Buscar por cÃƒÂ³digo, cliente o documento...">
             </div>
             <div class="col-md-2">
-                <input type="number" class="form-control form-control-sm" id="filtroCodigo" placeholder="Código exacto">
+                <input type="number" class="form-control form-control-sm" id="filtroCodigo" placeholder="CÃƒÂ³digo exacto">
             </div>
             <div class="col-md-2">
                 <select class="form-select form-select-sm" id="filtroCaja">
@@ -90,7 +90,7 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <input type="text" class="form-control form-control-sm" id="filtroTurnoCodigo" placeholder="Código de turno" autocomplete="off">
+                <input type="text" class="form-control form-control-sm" id="filtroTurnoCodigo" placeholder="CÃƒÂ³digo de turno" autocomplete="off">
             </div>
         </div>
     </div>
@@ -106,7 +106,7 @@
     </div>
     <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.ver_ganancia')): ?>
     <div class="col-md-2 col-4">
-        <div class="card border-0 shadow-sm text-center p-2"><small class="text-muted">Electrónicas</small><strong id="resFE">0</strong></div>
+        <div class="card border-0 shadow-sm text-center p-2"><small class="text-muted">ElectrÃƒÂ³nicas</small><strong id="resFE">0</strong></div>
     </div>
     <?php endif; ?>
     <div class="col-md-2 col-4">
@@ -169,12 +169,12 @@
 </div>
 
 <?php if (\SIG\Middleware\RoleMiddleware::hasPermission('devoluciones.gestion')): ?>
-<!-- Modal Devolución -->
+<!-- Modal DevoluciÃƒÂ³n -->
 <div class="modal fade" id="modalDevolucion" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-warning">
-                <h5 class="modal-title fw-bold text-dark"><i class="fas fa-undo-alt me-2"></i>Procesar Devolución</h5>
+                <h5 class="modal-title fw-bold text-dark"><i class="fas fa-undo-alt me-2"></i>Procesar DevoluciÃƒÂ³n</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body" id="detalleDevolucion">
@@ -183,7 +183,7 @@
             <div class="modal-footer bg-light">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                 <button type="button" class="btn btn-warning px-4" id="btnProcesarDev" onclick="procesarDevolucion()">
-                    <i class="fas fa-check me-2"></i>Procesar Devolución
+                    <i class="fas fa-check me-2"></i>Procesar DevoluciÃƒÂ³n
                 </button>
             </div>
         </div>
@@ -199,7 +199,7 @@ let pf = 1;
 let perPageFact = 25;
 
 // Funciones helper
-function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
+function formatoNumero(n) { return (Math.round((parseFloat(n) || 0) * 100) / 100).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
 
 function getFiltros() {
@@ -296,7 +296,7 @@ function cargarFacturas(resetPage) {
                         '<button class="btn btn-sm btn-outline-secondary me-1" onclick="imprimirFactura(' + fac.id_factura + ')" title="Imprimir copia"><i class="fas fa-print"></i></button>' +
                         (puedeDevolverFacturas && fac.estado === 'ACTIVA' && fac.tipo !== 'ELECTRONICA' ? '<button class="btn btn-sm btn-outline-warning me-1" onclick="abrirDevolucion(' + fac.id_factura + ')" title="Devolver productos"><i class="fas fa-undo-alt"></i></button>' : '') +
                         (puedeAnularFacturas && fac.estado === 'ACTIVA' && fac.tipo !== 'ELECTRONICA' && !tieneDev ? '<button class="btn btn-sm btn-outline-danger me-1" onclick="anularFactura(' + fac.id_factura + ',' + (fac.codigo||0) + ')" title="Anular"><i class="fas fa-ban"></i></button>' : '') +
-                        (fac.estado === 'ACTIVA' && fac.tipo === 'ELECTRONICA' ? '<span class="badge bg-info text-white" style="font-size:10px;cursor:help" title="Las facturas electrónicas requieren Nota Crédito DIAN para anularse"><i class="fas fa-info-circle me-1"></i>FE activa</span>' : '') +
+                        (fac.estado === 'ACTIVA' && fac.tipo === 'ELECTRONICA' ? '<span class="badge bg-info text-white" style="font-size:10px;cursor:help" title="Las facturas electrÃƒÂ³nicas requieren Nota CrÃƒÂ©dito DIAN para anularse"><i class="fas fa-info-circle me-1"></i>FE activa</span>' : '') +
                     '</td></tr>';
             });
         }
@@ -339,7 +339,7 @@ var facturaDetalleActual = 0;
 
 function imprimirFactura(id) {
     if (id <= 0) {
-        PNotify.error({text: 'Seleccione una factura válida antes de imprimir'});
+        PNotify.error({text: 'Seleccione una factura vÃƒÂ¡lida antes de imprimir'});
         return;
     }
     window.open('<?= $basePath ?>/facturacion/pdf/' + id, '_blank', 'noopener');
@@ -362,13 +362,13 @@ function verDetalle(id) {
         $.each(f.detalles, function(i, d) {
             var esDecimalDet = parseFloat(d.cantidad_decimal || 0) > 0 && !(parseFloat(d.cantidad_unidad || 0) > 0);
             var cantDet = esDecimalDet
-                ? parseFloat(d.cantidad_decimal).toFixed(2) + ' <small class="text-muted">dec.</small>'
+                ? parseFloat(d.cantidad_decimal).toFixed(1) + ' <small class="text-muted">dec.</small>'
                 : (d.cantidad_unidad||0) + (parseFloat(d.cantidad_fraccion||0) > 0 ? ' + ' + d.cantidad_fraccion + ' <small class="text-muted">und</small>' : '');
-            detHtml += '<tr><td>' + (i+1) + '</td><td>' + escHtml(d.descripcion || '') + '</td><td>' + cantDet + '</td><td>' + (esDecimalDet ? '—' : (d.cantidad_fraccion||0)) + '</td><td>$' + formatoNumero(d.precio_unitario) + (parseFloat(d.valor_unidad||0) > 0 && parseFloat(d.cantidad_fraccion||0) > 0 ? '<br><small class="text-muted">Und: $' + formatoNumero(d.valor_unidad) + '</small>' : '') + '</td><td>' + (d.iva||0) + '%</td><td class="fw-bold">$' + formatoNumero(d.total) + '</td></tr>';
+            detHtml += '<tr><td>' + (i+1) + '</td><td>' + escHtml(d.descripcion || '') + '</td><td>' + cantDet + '</td><td>' + (esDecimalDet ? 'Ã¢â‚¬â€' : (d.cantidad_fraccion||0)) + '</td><td>$' + formatoNumero(d.precio_unitario) + (parseFloat(d.valor_unidad||0) > 0 && parseFloat(d.cantidad_fraccion||0) > 0 ? '<br><small class="text-muted">Und: $' + formatoNumero(d.valor_unidad) + '</small>' : '') + '</td><td>' + (d.iva||0) + '%</td><td class="fw-bold">$' + formatoNumero(d.total) + (parseFloat(d.descuento||0) > 0 ? '<br><small class="text-danger fw-normal">Desc. -$' + formatoNumero(d.descuento) + '</small>' : '') + '</td></tr>';
         });
 
         $('#detalleBody').html(
-            '<div class="alert alert-secondary py-2"><strong>COPIA</strong> · Documento de consulta. La impresión desde el historial no es el original.</div>' +
+            '<div class="alert alert-secondary py-2"><strong>COPIA</strong> Ã‚Â· Documento de consulta. La impresiÃƒÂ³n desde el historial no es el original.</div>' +
             '<div class="row mb-3">' +
                 '<div class="col-md-6"><strong>Factura #:</strong> ' + (f.codigo||'') + '</div>' +
                 '<div class="col-md-6 text-md-end"><strong>Fecha:</strong> ' + f.fecha + ' ' + (f.hora ? f.hora.substring(0,5) : '') + '</div>' +
@@ -382,9 +382,10 @@ function verDetalle(id) {
             '<hr>' +
             '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>#</th><th>Producto</th><th>Cajas</th><th>Und</th><th>P.Unit</th><th>IVA</th><th>Total</th></tr></thead><tbody>' + detHtml + '</tbody></table></div>' +
             '<hr>' +
-            '<div class="row"><div class="col-md-6"><strong>Subtotal:</strong> $' + formatoNumero(f.subtotal) + '</div>' +
-                '<div class="col-md-6 text-md-end"><strong>IVA:</strong> $' + formatoNumero(f.total_iva) + '</div>' +
+            '<div class="row"><div class="col-md-6"><strong>Subtotal:</strong> $' + formatoNumero((parseFloat(f.subtotal)||0) + (parseFloat(f.descuento)||0)) + '</div>' +
                 (parseFloat(f.descuento||0) > 0 ? '<div class="col-md-6"><strong class="text-danger">Descuento' + (f.descuento_codigo ? ' (' + escHtml(f.descuento_codigo) + ')' : '') + ':</strong> -$' + formatoNumero(f.descuento) + '</div>' : '') +
+                (parseFloat(f.descuento||0) > 0 ? '<div class="col-md-6"><strong>Base gravable:</strong> $' + formatoNumero(f.subtotal) + '</div>' : '') +
+                '<div class="col-md-6 text-md-end"><strong>IVA:</strong> $' + formatoNumero(f.total_iva) + '</div>' +
                 '<div class="col-md-6 text-md-end"><strong class="fs-5">TOTAL:</strong> <span class="fs-5 fw-bold text-primary">$' + formatoNumero(f.total) + '</span></div>' +
                 (puedeVerGananciaFacturas && parseFloat(f.ganancia||0) > 0 ? '<div class="col-12 text-success"><strong>Ganancia:</strong> $' + formatoNumero(f.ganancia) + '</div>' : '') +
             '</div>'
@@ -393,7 +394,7 @@ function verDetalle(id) {
 }
 
 function anularFactura(id, codigo) {
-    SIG_confirmar('¿Anular factura #' + codigo + '? Se devolverán los productos al inventario.','Anular Factura',function(){
+    SIG_confirmar('Ã‚Â¿Anular factura #' + codigo + '? Se devolverÃƒÂ¡n los productos al inventario.','Anular Factura',function(){
     $.ajax({
         url: '<?= $basePath ?>/facturacion/anular', method: 'POST', contentType: 'application/json',
         data: JSON.stringify({ id_factura: id }),
@@ -432,7 +433,7 @@ function abrirDevolucion(idFactura) {
             var tieneIntermedio = factI > 0 || ((parseInt(det.unidades_intermedias, 10) || 0) > 0 && (parseFloat(det.valor_intermedio) || 0) > 0);
             var nombreInter = det.nombre_intermedio || 'nivel';
 
-            // Texto de lo facturado según los niveles que realmente se usaron
+            // Texto de lo facturado segÃƒÂºn los niveles que realmente se usaron
             var factTexto = [];
             if (factU > 0) factTexto.push(factU + ' cja');
             if (factI > 0) factTexto.push(factI + ' ' + escHtml(nombreInter) + '(es)');
@@ -448,7 +449,7 @@ function abrirDevolucion(idFactura) {
                 return;
             }
 
-            // Inputs solo de los niveles que la factura usó y que aún tienen saldo
+            // Inputs solo de los niveles que la factura usÃƒÂ³ y que aÃƒÂºn tienen saldo
             var inputs = [];
             if (porCaja > 1 && maxU > 0) {
                 inputs.push('<input type="number" class="form-control form-control-sm cant-dev-und" data-idprod="' + det.id_producto + '" data-valor="' + (det.precio_unitario||0) + '" data-max="' + maxU + '" min="0" max="' + maxU + '" value="' + maxU + '" onchange="calcularTotalDev()" style="width:60px" placeholder="Cj" title="Cajas">');
@@ -480,11 +481,11 @@ function abrirDevolucion(idFactura) {
         });
         html += '</tbody></table>' +
             '<div class="d-flex justify-content-between align-items-center">' +
-            '<div class="mb-3"><label class="form-label fw-semibold">Motivo de la devolución <span class="text-danger">*</span></label>' +
+            '<div class="mb-3"><label class="form-label fw-semibold">Motivo de la devoluciÃƒÂ³n <span class="text-danger">*</span></label>' +
             '<textarea class="form-control" id="motivoDev" rows="2" placeholder="Ej: Producto defectuoso, error en la venta..."></textarea></div>' +
             '<div class="text-end"><strong>Total a devolver: </strong><span class="fw-bold fs-5 text-danger" id="totalDev">$0</span></div></div>' +
             '<hr class="my-2">' +
-            '<label class="form-label fw-semibold mb-1">¿Cómo se le devuelve la plata? ' +
+            '<label class="form-label fw-semibold mb-1">Ã‚Â¿CÃƒÂ³mo se le devuelve la plata? ' +
             '<small class="text-muted">(si no elige nada, se asume todo en efectivo)</small></label>' +
             '<div class="d-flex flex-wrap gap-2 mb-2" id="metodosDev"></div>' +
             '<div class="input-group input-group-sm mb-2">' +
@@ -507,7 +508,7 @@ function abrirDevolucion(idFactura) {
     });
 }
 
-// ===== FORMA DE DEVOLUCIÓN DEL DINERO =====
+// ===== FORMA DE DEVOLUCIÃƒâ€œN DEL DINERO =====
 var METODOS_DEV = ['EFECTIVO', 'NEQUI', 'DAVIPLATA', 'ADDI', 'TRANSFERENCIA', 'OTROS'];
 var pagosDev = [];
 
@@ -544,7 +545,7 @@ function agregarPagoDev() {
 
 function agregarRestoDev() {
     var falta = totalDevActual() - totalPagosDev();
-    if (falta <= 0.009) { PNotify.info({ text: 'Ya está cubierto el total' }); return; }
+    if (falta <= 0.009) { PNotify.info({ text: 'Ya estÃƒÂ¡ cubierto el total' }); return; }
     pagosDev.push({ metodo: metodoDevSeleccionado(), monto: Math.round(falta * 100) / 100 });
     $('#pagoDevMonto').val('');
     refrescarPagosDev();
@@ -602,7 +603,7 @@ function calcularTotalDev() {
 
     $('#totalDev').text('$' + formatoNumero(total));
 
-    // Si ya eligió una sola forma de devolución, se ajusta al nuevo total
+    // Si ya eligiÃƒÂ³ una sola forma de devoluciÃƒÂ³n, se ajusta al nuevo total
     if (pagosDev.length === 1) {
         pagosDev[0].monto = total;
     }
@@ -635,14 +636,14 @@ function procesarDevolucion() {
     });
     var motivo = $('#motivoDev').val().trim();
     if (detalles.length === 0) { PNotify.error({ text: 'Debe devolver al menos un producto' }); return; }
-    if (!motivo) { PNotify.error({ text: 'Debe indicar el motivo de la devolución' }); return; }
+    if (!motivo) { PNotify.error({ text: 'Debe indicar el motivo de la devoluciÃƒÂ³n' }); return; }
 
-    // Si eligió formas de devolución, tienen que cuadrar con el total
+    // Si eligiÃƒÂ³ formas de devoluciÃƒÂ³n, tienen que cuadrar con el total
     if (pagosDev.length) {
         var totalDev = totalDevActual();
         var puestoDev = totalPagosDev();
         if (Math.abs(puestoDev - totalDev) > 0.01) {
-            PNotify.error({ text: 'Lo que se devuelve ($' + formatoNumero(puestoDev) + ') no coincide con el total ($' + formatoNumero(totalDev) + '). Ajuste los montos o quítelos para devolver todo en efectivo.' });
+            PNotify.error({ text: 'Lo que se devuelve ($' + formatoNumero(puestoDev) + ') no coincide con el total ($' + formatoNumero(totalDev) + '). Ajuste los montos o quÃƒÂ­telos para devolver todo en efectivo.' });
             return;
         }
     }
@@ -660,16 +661,16 @@ function procesarDevolucion() {
             } else {
                 PNotify.error({ text: r.message });
             }
-            $('#btnProcesarDev').prop('disabled', false).html('<i class="fas fa-check me-2"></i>Procesar Devolución');
+            $('#btnProcesarDev').prop('disabled', false).html('<i class="fas fa-check me-2"></i>Procesar DevoluciÃƒÂ³n');
         },
         error: function(xhr) {
-            PNotify.error({ text: xhr.responseJSON?.message || 'Error al procesar devolución' });
-            $('#btnProcesarDev').prop('disabled', false).html('<i class="fas fa-check me-2"></i>Procesar Devolución');
+            PNotify.error({ text: xhr.responseJSON?.message || 'Error al procesar devoluciÃƒÂ³n' });
+            $('#btnProcesarDev').prop('disabled', false).html('<i class="fas fa-check me-2"></i>Procesar DevoluciÃƒÂ³n');
         }
     });
 }
 
-// Auto-búsqueda con debounce
+// Auto-bÃƒÂºsqueda con debounce
 var stF;
 $('#filtroSearch, #filtroCodigo').on('keyup', function() { clearTimeout(stF); stF = setTimeout(cargarFacturas, 400); });
 $('#filtroTipo, #filtroPago, #filtroEstado, #filtroCaja').on('change', cargarFacturas);
