@@ -14,7 +14,7 @@ $esc = static fn(mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES, '
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
             <div>
                 <h4 class="fw-bold mb-1"><i class="fas fa-clock text-primary me-2"></i>Configuración de turnos</h4>
-                <p class="text-muted mb-0">Solo el administrador: cajeros activos y turnos con su base diaria</p>
+                <p class="text-muted mb-0">Cajeros y administradores activos: crea y abre turnos con su base diaria</p>
             </div>
             <button class="btn btn-primary rounded-pill px-3" type="button" onclick="nuevoTurnoConfig()">
                 <i class="fas fa-plus me-1"></i>Nuevo turno
@@ -27,7 +27,7 @@ $esc = static fn(mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES, '
     <div class="col-xl-5">
         <div class="card turno-card h-100">
             <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">
-                <h6 class="fw-bold mb-0"><i class="fas fa-users me-2 text-primary"></i>Cajeros activos</h6>
+                <h6 class="fw-bold mb-0"><i class="fas fa-users me-2 text-primary"></i>Cajeros y administradores activos</h6>
                 <span class="badge bg-primary bg-opacity-10 text-primary" id="badgeCajerosActivos">0</span>
             </div>
             <div class="card-body p-0">
@@ -35,7 +35,7 @@ $esc = static fn(mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES, '
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
-                                <th>Cajero</th>
+                                <th>Cajero / Administrador</th>
                                 <th>Turno actual</th>
                                 <th>Base</th>
                                 <th>Último turno configurado</th>
@@ -96,11 +96,11 @@ $esc = static fn(mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES, '
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold">Cajero asignado <span class="text-danger">*</span></label>
+                            <label class="form-label fw-semibold">Cajero o administrador asignado <span class="text-danger">*</span></label>
                             <select class="form-select" name="id_usuario" id="tc_usuario" required>
-                                <option value="">Selecciona un cajero activo</option>
+                                <option value="">Selecciona un cajero o administrador activo</option>
                             </select>
-                            <small class="text-muted">Cada turno es único y se asigna a un cajero. Puedes crear otro turno para ese cajero o programarlo para toda la semana.</small>
+                            <small class="text-muted">Cada turno es único y se asigna a un cajero o administrador. Puedes crear otro turno para ese usuario o programarlo para toda la semana.</small>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Código del turno</label>
@@ -167,7 +167,7 @@ var codigoSugerido = '';
 
 function cargarSelectCajeros(seleccionado) {
     var $sel = $('#tc_usuario');
-    $sel.html('<option value="">Selecciona un cajero activo</option>');
+    $sel.html('<option value="">Selecciona un cajero o administrador activo</option>');
     $.each(cajerosActivosData, function(i, c) {
         var texto = c.nombre_completo + ' (' + c.nombre_usuario + ')';
         $sel.append($('<option>').val(c.id_usuario).text(texto));
@@ -176,7 +176,7 @@ function cargarSelectCajeros(seleccionado) {
 }
 
 function escCfg(s) { if (s === null || s === undefined) return ''; return $('<div>').text(s).html(); }
-function moneyCfg(n) { return '$' + parseFloat(n || 0).toLocaleString('es-CO', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+function moneyCfg(n) { return '$' + parseFloat(n || 0).toLocaleString('es-CO', {minimumFractionDigits: 1, maximumFractionDigits: 1}); }
 
 function cargarDatosTurnos() {
     $.getJSON(BASE_URL + '/turnos/configuracion/datos')
@@ -448,7 +448,7 @@ $(function() {
             dias_semana: dias,
             activo: $('#tc_activo').is(':checked') ? 1 : 0
         };
-        if (!data.id_usuario) { PNotify.error({ text: 'Selecciona el cajero al que pertenece el turno.' }); return; }
+        if (!data.id_usuario) { PNotify.error({ text: 'Selecciona el cajero o administrador al que pertenece el turno.' }); return; }
         if (!Number.isFinite(data.base_diaria) || data.base_diaria < 0) { PNotify.error({ text: 'Ingresa una base diaria válida.' }); return; }
         if (!data.hora_inicio || !data.hora_fin) { PNotify.error({ text: 'Indica la hora de inicio y fin.' }); return; }
         if (!dias.length) { PNotify.error({ text: 'Selecciona al menos un día de la semana.' }); return; }

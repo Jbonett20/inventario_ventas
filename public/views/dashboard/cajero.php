@@ -17,9 +17,14 @@ $dinero = static fn(mixed $valor): string => '$' . number_format((float)$valor, 
     <div class="card-body text-center py-5">
         <i class="fas fa-cash-register fa-2x text-muted mb-3"></i>
         <h5 class="fw-bold">No tienes turno activo</h5>
-        <p class="text-muted">No puedes registrar ventas ni egresos hasta que el administrador abra tu turno con su base diaria.</p>
+        <p class="text-muted">No puedes registrar ventas ni egresos hasta que tengas un turno abierto con su base diaria.</p>
         <div class="alert alert-warning d-inline-block py-2 mb-0 small">
-            <i class="fas fa-info-circle me-1"></i>Solicita al administrador que configure y active tu turno en <strong>Configuración de Turnos</strong>.
+            <i class="fas fa-info-circle me-1"></i>
+            <?php if (\SIG\Middleware\RoleMiddleware::isAdmin()): ?>
+                Crea y abre tu propio turno en <a href="<?= $basePath ?>/turnos/configuracion" class="fw-semibold">Configuración de Turnos</a>.
+            <?php else: ?>
+                Solicita al administrador que configure y active tu turno en <strong>Configuración de Turnos</strong>.
+            <?php endif; ?>
         </div>
     </div>
 </div>

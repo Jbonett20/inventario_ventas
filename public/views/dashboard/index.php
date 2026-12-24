@@ -223,7 +223,7 @@ $(function() {
 
     // ===== ÚLTIMAS VENTAS =====
     function escHtmlDash(s) { if (!s) return ''; return $('<div>').text(s).html(); }
-    function formatoNumeroDash(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
+    function formatoNumeroDash(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 
     $.ajax({
         url: '<?= $basePath ?>/api/dashboard/ultimas-ventas',

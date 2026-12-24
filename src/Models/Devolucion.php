@@ -14,8 +14,8 @@ class Devolucion
     }
 
     /**
-     * Procesar una devolución con reversión de inventario
-     * Soporta devoluciones parciales múltiples
+     * Procesar una devoluciÃ³n con reversiÃ³n de inventario
+     * Soporta devoluciones parciales mÃºltiples
      *
      * @param array<string, mixed> $data
      */
@@ -33,13 +33,13 @@ class Devolucion
             "SELECT * FROM vb_facturas WHERE id_factura = :id AND estado IN ('ACTIVA','ACTIVO')",
             ['id' => $idFactura]
         );
-        if (!$factura) throw new RuntimeException('Factura no encontrada o no está activa');
+        if (!$factura) throw new RuntimeException('Factura no encontrada o no estÃ¡ activa');
 
-        // No permitir devoluciones en facturas electrónicas (requieren Nota Crédito DIAN)
+        // No permitir devoluciones en facturas electrÃ³nicas (requieren Nota CrÃ©dito DIAN)
         if ($factura['tipo'] === 'ELECTRONICA') {
             throw new RuntimeException(
-                'Las facturas electrónicas no admiten devoluciones por este medio. ' .
-                'Debe generar una Nota Crédito desde el módulo de facturación electrónica.'
+                'Las facturas electrÃ³nicas no admiten devoluciones por este medio. ' .
+                'Debe generar una Nota CrÃ©dito desde el mÃ³dulo de facturaciÃ³n electrÃ³nica.'
             );
         }
 
@@ -50,10 +50,22 @@ class Devolucion
                 throw new RuntimeException('Debes abrir un turno de caja antes de registrar devoluciones.');
             }
 
-            // Generar código de devolución
+            // Generar cÃ³digo de devoluciÃ³n
             $codigo = 'DEV-' . $factura['codigo'] . '-' . date('YmdHis');
 
-            // Calcular total: cajas a su precio, nivel intermedio al suyo y unidades mínimas al suyo
+            // Calcular total: cajas a su precio, nivel intermedio al suyo y unidades minimas al suyo.
+            // Si la factura tuvo descuento, se devuelve el valor neto (con IVA sobre base neta),
+            // no el bruto, para no pagar mas de lo que el cliente pago.
+            $lineasFactura = $this->db->select(
+                "SELECT id_producto, subtotal, descuento, iva, iva_valor, total
+                 FROM vb_detalle_facturas WHERE id_factura = :id",
+                ['id' => $idFactura]
+            );
+            $netosPorProducto = [];
+            foreach ($lineasFactura as $lf) {
+                $netosPorProducto[(int)$lf['id_producto']][] = $lf;
+            }
+
             $total = 0;
             foreach ($detalles as &$det) {
                 $cantU = (int)($det['cantidad_unidad'] ?? 0);
@@ -62,16 +74,31 @@ class Devolucion
                 $precioCaja = (float)($det['valor_unitario'] ?? 0);
                 $precioIntermedio = (float)($det['valor_intermedio'] ?? 0);
                 $precioInterno = (float)($det['valor_unidad'] ?? 0) > 0 ? (float)$det['valor_unidad'] : $precioCaja;
-                $det['subtotal'] = ($cantU * $precioCaja) + ($cantI * $precioIntermedio) + ($cantF * $precioInterno);
+                $brutoLinea = ($cantU * $precioCaja) + ($cantI * $precioIntermedio) + ($cantF * $precioInterno);
+
+                $netoLinea = $brutoLinea;
+                $idProd = (int)($det['id_producto'] ?? 0);
+                if (isset($netosPorProducto[$idProd]) && count($netosPorProducto[$idProd]) === 1) {
+                    $lf = $netosPorProducto[$idProd][0];
+                    $descLinea = (float)($lf['descuento'] ?? 0);
+                    if ($descLinea > 0 && $brutoLinea > 0) {
+                        $brutoFactura = (float)$lf['subtotal'] + $descLinea;
+                        $descProporcional = $brutoFactura > 0 ? $descLinea * ($brutoLinea / $brutoFactura) : 0;
+                        $baseNeta = max(0, $brutoLinea - $descProporcional);
+                        $ivaValor = $baseNeta * ((float)$lf['iva'] / 100);
+                        $netoLinea = $baseNeta + $ivaValor;
+                    }
+                }
+                $det['subtotal'] = round($netoLinea, 2);
                 $total += $det['subtotal'];
             }
             unset($det);
 
-            // Cómo se le devuelve la plata al cliente (puede ser solo una forma
+            // CÃ³mo se le devuelve la plata al cliente (puede ser solo una forma
             // o varias: una parte en efectivo y otra por Nequi, por ejemplo)
             $infoPagos = $this->procesarPagosDevolucion($data, (float)$total);
 
-            // Insertar devolución
+            // Insertar devoluciÃ³n
             $idDev = $this->db->insert(
                 "INSERT INTO vb_devoluciones (codigo, id_factura, id_cliente, motivo, total, tipo_pago, id_usuario, id_turno, fecha)
                  VALUES (:cod, :fac, :cli, :mot, :tot, :tpago, :uid, :turno, CURDATE())",
@@ -87,7 +114,7 @@ class Devolucion
                 ]
             );
 
-            // Con qué se le devolvió la plata al cliente
+            // Con quÃ© se le devolviÃ³ la plata al cliente
             foreach ($infoPagos['pagos'] as $pg) {
                 $this->db->insert(
                     "INSERT INTO vb_devoluciones_pagos (id_devolucion, metodo, monto, referencia, id_usuario, id_turno, created_at)
@@ -145,7 +172,7 @@ class Devolucion
                     [
                         'id'  => $det['id_producto'],
                         'u'   => $internasDevueltas,
-                        'obs' => "Devolución #{$codigo} - {$motivo}",
+                        'obs' => "DevoluciÃ³n #{$codigo} - {$motivo}",
                         'uid' => $idUsuario,
                     ]
                 );
@@ -184,9 +211,9 @@ class Devolucion
                 );
             }
 
-            // Ajustar la ganancia de la factura por lo devuelto: la devolución
-            // revierte la venta (y su margen). Si la factura tenía descuento,
-            // el descuento ya se restó de la ganancia al facturar, así que aquí
+            // Ajustar la ganancia de la factura por lo devuelto: la devoluciÃ³n
+            // revierte la venta (y su margen). Si la factura tenÃ­a descuento,
+            // el descuento ya se restÃ³ de la ganancia al facturar, asÃ­ que aquÃ­
             // solo se revierte el margen de las unidades devueltas.
             $gananciaFactura = (float)($factura['ganancia'] ?? 0);
             $totalFactura = (float)($factura['total'] ?? 0);
@@ -207,13 +234,13 @@ class Devolucion
     }
 
     /**
-     * Normaliza y valida con qué se le devuelve la plata al cliente.
+     * Normaliza y valida con quÃ© se le devuelve la plata al cliente.
      *
-     * Acepta varias formas en la misma devolución:
+     * Acepta varias formas en la misma devoluciÃ³n:
      *   $data['pagos'] = [ ['metodo' => 'EFECTIVO', 'monto' => 10000], ... ]
      *
      * Si no llega el arreglo, se asume una sola forma ($data['tipo_pago']).
-     * Aquí NO hay cambio: la suma debe dar exactamente el total devuelto,
+     * AquÃ­ NO hay cambio: la suma debe dar exactamente el total devuelto,
      * porque lo que sale de caja es justo lo que se le entrega al cliente.
      *
      * @param array<string, mixed> $data
@@ -243,7 +270,7 @@ class Devolucion
             }
         }
 
-        // Compatibilidad: sin arreglo, una sola forma de devolución
+        // Compatibilidad: sin arreglo, una sola forma de devoluciÃ³n
         if (!$pagos) {
             $metodo = strtoupper(trim((string)($data['tipo_pago'] ?? ''))) ?: 'EFECTIVO';
             $pagos[] = [
@@ -257,8 +284,8 @@ class Devolucion
 
         if (abs($suma - round($total, 2)) > 0.01) {
             throw new RuntimeException(
-                'Lo que se devuelve ($' . number_format($suma, 0, ',', '.') . ') no coincide con el total de la devolución ($' .
-                number_format($total, 0, ',', '.') . '). Ajuste los montos.'
+                'Lo que se devuelve ($' . number_format($suma, 1, ',', '.') . ') no coincide con el total de la devoluciÃ³n ($' .
+                number_format($total, 1, ',', '.') . '). Ajuste los montos.'
             );
         }
 
@@ -271,7 +298,7 @@ class Devolucion
     }
 
     /**
-     * Listar devoluciones con paginación
+     * Listar devoluciones con paginaciÃ³n
      */
     /** @return array<string, mixed> */
     public function listar(int $page = 1, int $perPage = 25, string $search = '', ?int $idUsuario = null): array
@@ -320,7 +347,7 @@ class Devolucion
     }
 
     /**
-     * Obtener detalles de una devolución
+     * Obtener detalles de una devoluciÃ³n
      *
      * @return array<string, mixed>|null
      */
@@ -352,7 +379,7 @@ class Devolucion
             ['id' => $id]
         );
 
-        // Con qué se le devolvió la plata al cliente
+        // Con quÃ© se le devolviÃ³ la plata al cliente
         $dev['pagos'] = $this->db->select(
             "SELECT id_pago_devolucion, metodo, monto, referencia, created_at
              FROM vb_devoluciones_pagos
@@ -365,7 +392,7 @@ class Devolucion
     }
 
     /**
-     * Resumen de devoluciones por método en un rango de fechas.
+     * Resumen de devoluciones por mÃ©todo en un rango de fechas.
      * Sirve para el cuadre de caja y para el cierre de inventario.
      *
      * @return list<array<string, mixed>>

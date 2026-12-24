@@ -225,7 +225,7 @@ class PlanSepare
             throw new \InvalidArgumentException('El valor del abono debe ser mayor a cero');
         }
         if ($valor > $plan['saldo_pendiente']) {
-            throw new \InvalidArgumentException('El abono no puede superar el saldo pendiente ($' . number_format($plan['saldo_pendiente'], 0, ',', '.') . ')');
+            throw new \InvalidArgumentException('El abono no puede superar el saldo pendiente ($' . number_format($plan['saldo_pendiente'], 1, ',', '.') . ')');
         }
 
         $this->db->beginTransaction();

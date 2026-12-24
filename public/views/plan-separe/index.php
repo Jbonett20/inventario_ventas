@@ -224,7 +224,7 @@
 
 <script>
 function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
-function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
+function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 
 let paginaActual = 1;
 
@@ -449,7 +449,7 @@ function psRenderDetalle() {
     }
 
     $('#ps_tbody_detalle').html(html);
-    $('#ps_total_productos').text(totalItems.toLocaleString('es-CO', {maximumFractionDigits:2}) + ' productos');
+    $('#ps_total_productos').text(totalItems.toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}) + ' productos');
     $('#ps_subtotal').val(formatoNumero(subtotal));
 
     // Si no hay productos, poner valor total manual, si hay sugerir subtotal
@@ -604,7 +604,7 @@ function verProductos(id, codigo) {
                     '<td><small>' + escHtml(d.codigo || '-') + '</small></td>' +
                     '<td>' + escHtml(d.descripcion || 'Producto #' + d.id_producto) + '</td>' +
                     '<td><small>' + escHtml(psEtiquetaFormaVenta(d)) + '</small></td>' +
-                    '<td class="text-center">' + parseFloat(d.cantidad || 0).toLocaleString('es-CO', {maximumFractionDigits:2}) + '</td>' +
+                    '<td class="text-center">' + parseFloat(d.cantidad || 0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}) + '</td>' +
                     '<td class="text-end">$' + formatoNumero(d.valor_unitario) + '</td>' +
                     '<td class="text-end fw-bold">$' + formatoNumero(d.subtotal) + '</td></tr>';
             });

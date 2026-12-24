@@ -141,7 +141,7 @@ class Credito
                 throw new \RuntimeException('El crédito ya está pagado.');
             }
             if ($valor > $saldo + 0.009) {
-                throw new \RuntimeException('El abono no puede superar el saldo pendiente de $' . number_format($saldo, 0, ',', '.') . '.');
+                throw new \RuntimeException('El abono no puede superar el saldo pendiente de $' . number_format($saldo, 1, ',', '.') . '.');
             }
 
             $this->db->insert(

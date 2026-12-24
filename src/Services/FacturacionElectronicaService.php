@@ -4,11 +4,11 @@ namespace SIG\Services;
 use SIG\Core\Database;
 
 /**
- * Servicio de Facturación Electrónica (DIAN)
+ * Servicio de FacturaciÃ³n ElectrÃ³nica (DIAN)
  * 
- * Integración con API 
+ * IntegraciÃ³n con API 
  * Lee configuraciones desde vb_configuraciones (grupo 'fe')
- * PermitE configurar todo desde la UI de administración
+ * PermitE configurar todo desde la UI de administraciÃ³n
  */
 class FacturacionElectronicaService
 {
@@ -23,7 +23,7 @@ class FacturacionElectronicaService
     }
 
     /**
-     * Cargar configuración de FE desde la BD
+     * Cargar configuraciÃ³n de FE desde la BD
      */
     /** @return array<string, mixed> */
     private function cargarConfiguracion(): array
@@ -57,7 +57,7 @@ class FacturacionElectronicaService
     }
 
     /**
-     * Probar conexión con la API
+     * Probar conexiÃ³n con la API
      */
     /** @return array<string, mixed> */
     public function testConexion(): array
@@ -77,12 +77,12 @@ class FacturacionElectronicaService
         curl_close($ch);
 
         if ($error) {
-            return ['success' => false, 'message' => "Error de conexión: {$error}", 'code' => 0];
+            return ['success' => false, 'message' => "Error de conexiÃ³n: {$error}", 'code' => 0];
         }
 
         return [
             'success' => $httpCode < 500,
-            'message' => "API respondió con código {$httpCode}",
+            'message' => "API respondiÃ³ con cÃ³digo {$httpCode}",
             'code'    => $httpCode,
         ];
     }
@@ -141,7 +141,7 @@ class FacturacionElectronicaService
     }
 
     /**
-     * Enviar factura electrónica a la DIAN vía Factin
+     * Enviar factura electrÃ³nica a la DIAN vÃ­a Factin
      */
     /** @return array<string, mixed> */
     public function enviarFactura(int $idFactura): array
@@ -161,12 +161,12 @@ class FacturacionElectronicaService
             return ['success' => false, 'message' => 'Factura no encontrada o no activa'];
         }
 
-        // Validar cliente (no genérico)
+        // Validar cliente (no genÃ©rico)
         $doc = trim($factura['cliente_documento'] ?? '');
         $nombre = trim($factura['cliente_nombre'] ?? '');
         if (empty($doc) || strlen(preg_replace('/\D+/', '', $doc)) < 5 || $doc === '12345' ||
             preg_match('/cliente\s+estandar|cliente\s+general|consumidor\s+final/i', $nombre)) {
-            return ['success' => false, 'message' => 'Cliente no válido para facturación electrónica. Seleccione un cliente real.'];
+            return ['success' => false, 'message' => 'Cliente no vÃ¡lido para facturaciÃ³n electrÃ³nica. Seleccione un cliente real.'];
         }
 
         // Validar rango FE
@@ -189,20 +189,24 @@ class FacturacionElectronicaService
         $items = [];
         $totalIva = 0;
         $totalBruto = 0;
+        $totalDescuento = 0;
 
         foreach ($detalles as $idx => $det) {
+            $descuentoLinea = round((float)($det['descuento'] ?? 0), 2, PHP_ROUND_HALF_UP);
             $cantidad = $det['cantidad_unidad'] + ($det['cantidad_fraccion'] / max($det['fraccion'] ?? 1, 1));
             $items[] = [
                 'codigo'     => $det['codigo_producto'] ?? ('PROD' . $det['id_producto']),
                 'nombre'     => $det['descripcion'] . ' ' . ($det['presentacion'] ?? ''),
-                'cantidad'   => round($cantidad, 2),
-                'valor'      => round((float)$det['precio_unitario'], 0),
-                'subtotal'   => round((float)$det['subtotal'], 0),
+                'cantidad'   => round($cantidad, 2, PHP_ROUND_HALF_UP),
+                'valor'      => round((float)$det['precio_unitario'], 2, PHP_ROUND_HALF_UP),
+                'subtotal'   => round((float)$det['subtotal'], 2, PHP_ROUND_HALF_UP),
+                'descuento'  => round($descuentoLinea, 2, PHP_ROUND_HALF_UP),
                 'iva'        => (float)$det['iva'],
-                'iva_valor'  => round((float)$det['iva_valor'], 0),
+                'iva_valor'  => round((float)$det['iva_valor'], 2, PHP_ROUND_HALF_UP),
             ];
             $totalIva += (float)$det['iva_valor'];
             $totalBruto += (float)$det['subtotal'];
+            $totalDescuento += $descuentoLinea;
         }
 
         $url = $this->config['url_api']
@@ -219,10 +223,11 @@ class FacturacionElectronicaService
             'software_id'        => $this->config['software_id'],
             'clave_certificado'  => $this->config['clave_certificado'],
             'llave_envio'        => $this->config['llave_envio'],
-            'bruto'              => round($totalBruto, 0),
-            'iva'                => round($totalIva, 0),
-            'subtotal'           => round($totalBruto, 0),
-            'total'              => round((float)$factura['total'], 0),
+            'bruto'              => round($totalBruto, 2, PHP_ROUND_HALF_UP),
+            'iva'                => round($totalIva, 2, PHP_ROUND_HALF_UP),
+            'subtotal'           => round($totalBruto, 2, PHP_ROUND_HALF_UP),
+            'descuento'          => round($totalDescuento, 2, PHP_ROUND_HALF_UP),
+            'total'              => round((float)$factura['total'], 2, PHP_ROUND_HALF_UP),
             'compa'              => '1',
             'fecha'              => $factura['fecha'],
             'tipodoc'            => $factura['tipo_documento'] ?? 'CC',
@@ -255,7 +260,7 @@ class FacturacionElectronicaService
         file_put_contents($logFile, date('H:i:s') . " HTTP {$httpCode}: " . substr($response, 0, 500) . "\n", FILE_APPEND);
 
         if ($error) {
-            return ['success' => false, 'message' => "Error de conexión con Factin: {$error}"];
+            return ['success' => false, 'message' => "Error de conexiÃ³n con Factin: {$error}"];
         }
 
         $data = json_decode($response, true);
@@ -292,13 +297,13 @@ class FacturacionElectronicaService
             'http_code'  => $httpCode,
             'cufe'       => $cufe,
             'qr'         => $qr,
-            'message'    => $exito ? 'Factura electrónica emitida exitosamente' : ($data['message'] ?? 'Error al emitir factura electrónica'),
+            'message'    => $exito ? 'Factura electrÃ³nica emitida exitosamente' : ($data['message'] ?? 'Error al emitir factura electrÃ³nica'),
             'raw'        => $data,
         ];
     }
 
     /**
-     * Guardar/actualizar configuración de FE
+     * Guardar/actualizar configuraciÃ³n de FE
      */
     /** @param array<string, mixed> $data */
     public function guardarConfiguracion(array $data): void
@@ -323,12 +328,12 @@ class FacturacionElectronicaService
             }
         }
 
-        // Recargar configuración
+        // Recargar configuraciÃ³n
         $this->config = $this->cargarConfiguracion();
     }
 
     /**
-     * Obtener configuración actual
+     * Obtener configuraciÃ³n actual
      */
     /** @return array<string, mixed> */
     public function getConfiguracion(): array

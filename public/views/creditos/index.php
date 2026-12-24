@@ -192,7 +192,7 @@
 
 <script>
 function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
-function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0}); }
+function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 const puedeAbonarCreditos = <?= \SIG\Middleware\RoleMiddleware::hasPermission('creditos.abonar') ? 'true' : 'false' ?>;
 const puedeAdministrarCreditos = <?= \SIG\Middleware\RoleMiddleware::hasPermission('creditos.administrar') ? 'true' : 'false' ?>;
 let pc = 1;

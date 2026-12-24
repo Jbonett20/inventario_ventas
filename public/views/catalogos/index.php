@@ -136,7 +136,7 @@ var ETIQUETAS = {
 };
 
 function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
-function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:0, maximumFractionDigits:2}); }
+function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 
 function cambiarTipo(tipo, btn) {
     tipoActual = tipo;

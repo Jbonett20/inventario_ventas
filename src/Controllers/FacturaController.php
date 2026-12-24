@@ -28,7 +28,7 @@ class FacturaController
     public function index(Request $r): string
     {
         if (!$r->get('tab') && !str_starts_with($r->getUri(), '/facturacion/historial') && !RoleMiddleware::hasPermission('facturacion.crear')) {
-            Response::error('No tienes permiso para acceder a facturación.', 403);
+            Response::error('No tienes permiso para acceder a facturaciÃ³n.', 403);
             return '';
         }
         $view = new View();
@@ -54,11 +54,11 @@ class FacturaController
 
         // Otherwise show the POS
         $prodModel = new Producto();
-        // Verificar si la empresa tiene habilitada la facturación electrónica en POS
+        // Verificar si la empresa tiene habilitada la facturaciÃ³n electrÃ³nica en POS
         $empresa = $db->fetchOne("SELECT mostrar_fe FROM vb_empresa WHERE id_empresa = 1");
         $mostrarFE = ($empresa['mostrar_fe'] ?? 1) && RoleMiddleware::hasPermission('facturacion.electronica');
 
-        // Datos del usuario logueado (cobrador) para la opción "yo mismo"
+        // Datos del usuario logueado (cobrador) para la opciÃ³n "yo mismo"
         $usuario = $db->fetchOne(
             "SELECT nombre_usuario, COALESCE(NULLIF(nombre_completo, ''), nombre_usuario) AS nombre_completo
              FROM vb_usuarios WHERE id_usuario = :id",
@@ -66,7 +66,7 @@ class FacturaController
         );
 
         return $view->render('facturacion/index', [
-            'title'       => 'Facturación',
+            'title'       => 'FacturaciÃ³n',
             'clientePredeterminado' => (new Cliente())->obtenerPredeterminado(),
             'clientes'    => (new Cliente())->listar(1, 500)['data'] ?? [],
             'vendedores'  => $vendedores,
@@ -171,7 +171,7 @@ class FacturaController
         if ($idCliente > 0) {
             $cliente = (new Cliente())->obtenerPorId($idCliente);
             if ($cliente === null || (int)($cliente['activo'] ?? 0) !== 1) {
-                Response::error('El cliente seleccionado no está activo.', 422);
+                Response::error('El cliente seleccionado no estÃ¡ activo.', 422);
                 return;
             }
         }
@@ -186,9 +186,9 @@ class FacturaController
             $descuentoCodigo = strtoupper(trim((string)($data['descuento_codigo'] ?? '')));
             $productosDescuento = [];
             if ($descuentoCodigo !== '') {
-                // Base del descuento: subtotal neto de cada línea del carrito.
-                // El POS envía cantidad y precio (no el subtotal), así que se
-                // calcula aquí igual que en Factura::crear().
+                // Base del descuento: subtotal neto de cada lÃ­nea del carrito.
+                // El POS envÃ­a cantidad y precio (no el subtotal), asÃ­ que se
+                // calcula aquÃ­ igual que en Factura::crear().
                 $db = Database::getInstance();
                 foreach ($data['detalles'] as $det) {
                     if (!is_array($det)) {
@@ -254,7 +254,7 @@ class FacturaController
                 $this->session->getUserId()
             );
 
-            // Si es factura electrónica, enviar a DIAN
+            // Si es factura electrÃ³nica, enviar a DIAN
             if (($data['tipo'] ?? 'NORMAL') === 'ELECTRONICA') {
                 $result['fe_pendiente'] = true;
             }
@@ -271,7 +271,7 @@ class FacturaController
      * GET /facturacion/filtros
      * Opciones para los filtros del historial:
      *   - cajas: usuarios con rol de caja (tipo = 1).
-     *   - turnos: los turnos configurados (se filtran por código en la vista).
+     *   - turnos: los turnos configurados (se filtran por cÃ³digo en la vista).
      */
     public function filtros(Request $r): void
     {
@@ -297,7 +297,7 @@ class FacturaController
             ];
         }
 
-        // Turnos configurados: se identifican por su código.
+        // Turnos configurados: se identifican por su cÃ³digo.
         $turnos = $db->select(
             "SELECT tc.id_turno_config, tc.codigo, tc.nombre, tc.hora_inicio, tc.hora_fin,
                     COALESCE(NULLIF(u.nombre_completo, ''), u.nombre_usuario) AS cajero
@@ -312,7 +312,7 @@ class FacturaController
             $turnosOut[] = [
                 'id_turno_config' => (int)$t['id_turno_config'],
                 'codigo' => (string)($t['codigo'] ?? ''),
-                'etiqueta' => $t['nombre'] . ' · ' . substr((string)$t['hora_inicio'], 0, 5) . ' - ' . substr((string)$t['hora_fin'], 0, 5) . ($t['cajero'] ? ' · ' . $t['cajero'] : ''),
+                'etiqueta' => $t['nombre'] . ' Â· ' . substr((string)$t['hora_inicio'], 0, 5) . ' - ' . substr((string)$t['hora_fin'], 0, 5) . ($t['cajero'] ? ' Â· ' . $t['cajero'] : ''),
             ];
         }
 
@@ -327,7 +327,7 @@ class FacturaController
         }
         $estadoPago = strtoupper(trim((string)$r->get('estado_pago', '')));
         if (!in_array($estadoPago, ['', 'PENDIENTE', 'PAGADA', 'EN MORA'], true)) {
-            Response::error('El estado de pago seleccionado no es válido', 422);
+            Response::error('El estado de pago seleccionado no es vÃ¡lido', 422);
             return;
         }
 
@@ -346,7 +346,7 @@ class FacturaController
             'id_caja'   => $r->get('id_caja', ''),
             'id_turno_codigo' => $r->get('id_turno_codigo', ''),
         ];
-        // El alcance siempre proviene de la sesión, nunca de un filtro del navegador.
+        // El alcance siempre proviene de la sesiÃ³n, nunca de un filtro del navegador.
         $filtros['id_vendedor'] = RoleMiddleware::scopeUserId();
         $resultado = $this->model->listar($filtros);
         if ($filtros['id_vendedor'] !== null) {
@@ -442,7 +442,7 @@ class FacturaController
             $html .= '<div class="watermark">COPIA</div>';
         }
 
-        $empresa = htmlspecialchars($factura['empresa_nombre'] ?? 'SISTEMA INTEGRAL DE GESTIÓN');
+        $empresa = htmlspecialchars($factura['empresa_nombre'] ?? 'SISTEMA INTEGRAL DE GESTIÃ“N');
         $nit = htmlspecialchars($factura['empresa_nit'] ?? '');
 
         $html .= '<div class="header center">';
@@ -450,7 +450,7 @@ class FacturaController
         if ($nit) $html .= '<p>NIT: ' . $nit . '</p>';
         $html .= '<p style="margin-top:2px"><strong>FACTURA No. ' . htmlspecialchars($factura['codigo'] ?? '') . '</strong></p>';
         if ($copia) {
-            $html .= '<p><strong>COPIA · Documento de consulta</strong></p>';
+            $html .= '<p><strong>COPIA Â· Documento de consulta</strong></p>';
         }
         $html .= '<p>' . htmlspecialchars($factura['fecha'] ?? '') . ' ' . htmlspecialchars(substr($factura['hora'] ?? '', 0, 5)) . ' | ' . htmlspecialchars($factura['tipo'] ?? '') . '</p>';
         $html .= '</div>';
@@ -480,8 +480,8 @@ class FacturaController
                     $cantidad .= '+' . (int)$det['cantidad_fraccion'] . '/u';
                 }
             }
-            $total = number_format($det['total'] ?? 0, 0, ',', '.');
-            $pUnit = number_format($det['precio_unitario'] ?? 0, 0, ',', '.');
+            $total = number_format($det['total'] ?? 0, 2, ',', '.');
+            $pUnit = number_format($det['precio_unitario'] ?? 0, 2, ',', '.');
             $html .= '<tr>';
             $html .= '<td style="width:20px">' . ($i + 1) . '</td>';
             $html .= '<td class="prod-desc">' . htmlspecialchars($det['descripcion'] ?? '') . '</td>';
@@ -495,26 +495,30 @@ class FacturaController
 
         // Totales
         $html .= '<table class="totals">';
-        $html .= '<tr><td>Subtotal:</td><td style="text-align:right">$' . number_format($factura['subtotal'] ?? 0, 0, ',', '.') . '</td></tr>';
-        $html .= '<tr><td>IVA:</td><td style="text-align:right">$' . number_format($factura['total_iva'] ?? 0, 0, ',', '.') . '</td></tr>';
-        if (($factura['descuento'] ?? 0) > 0) {
+        $descuentoFactura = (float)($factura['descuento'] ?? 0);
+        $subtotalNeto = (float)($factura['subtotal'] ?? 0);
+        $subtotalBruto = $subtotalNeto + $descuentoFactura;
+        $html .= '<tr><td>Subtotal:</td><td style="text-align:right">$' . number_format($subtotalBruto, 2, ',', '.') . '</td></tr>';
+        if ($descuentoFactura > 0) {
             $etiquetaDesc = 'Descuento' . (!empty($factura['descuento_codigo']) ? ' (' . htmlspecialchars((string)$factura['descuento_codigo'], ENT_QUOTES, 'UTF-8') . ')' : '') . ':';
-            $html .= '<tr><td style="color:#c00">' . $etiquetaDesc . '</td><td style="text-align:right;color:#c00">-$' . number_format($factura['descuento'], 0, ',', '.') . '</td></tr>';
+            $html .= '<tr><td style="color:#c00">' . $etiquetaDesc . '</td><td style="text-align:right;color:#c00">-$' . number_format($descuentoFactura, 2, ',', '.') . '</td></tr>';
+            $html .= '<tr><td>Base gravable:</td><td style="text-align:right">$' . number_format($subtotalNeto, 2, ',', '.') . '</td></tr>';
         }
-        $html .= '<tr class="total-row"><td>TOTAL:</td><td style="text-align:right">$' . number_format($factura['total'] ?? 0, 0, ',', '.') . '</td></tr>';
+        $html .= '<tr><td>IVA:</td><td style="text-align:right">$' . number_format($factura['total_iva'] ?? 0, 2, ',', '.') . '</td></tr>';
+        $html .= '<tr class="total-row"><td>TOTAL:</td><td style="text-align:right">$' . number_format($factura['total'] ?? 0, 2, ',', '.') . '</td></tr>';
 
-        // Detalle de pagos (cuando la venta se pagó con varias formas)
+        // Detalle de pagos (cuando la venta se pagÃ³ con varias formas)
         $pagosFac = $factura['pagos'] ?? [];
         if (count($pagosFac) > 1) {
             foreach ($pagosFac as $pg) {
                 $html .= '<tr><td style="font-size:7px">' . htmlspecialchars($pg['metodo']) . ':</td>' .
-                         '<td style="text-align:right;font-size:7px">$' . number_format($pg['monto'] ?? 0, 0, ',', '.') . '</td></tr>';
+                         '<td style="text-align:right;font-size:7px">$' . number_format($pg['monto'] ?? 0, 2, ',', '.') . '</td></tr>';
             }
         }
 
         if ($factura['pago_recibido'] > 0) {
-            $html .= '<tr><td>Recibido:</td><td style="text-align:right">$' . number_format($factura['pago_recibido'], 0, ',', '.') . '</td></tr>';
-            $html .= '<tr><td>Cambio:</td><td style="text-align:right">$' . number_format($factura['cambio'] ?? 0, 0, ',', '.') . '</td></tr>';
+            $html .= '<tr><td>Recibido:</td><td style="text-align:right">$' . number_format($factura['pago_recibido'], 2, ',', '.') . '</td></tr>';
+            $html .= '<tr><td>Cambio:</td><td style="text-align:right">$' . number_format($factura['cambio'] ?? 0, 2, ',', '.') . '</td></tr>';
         }
         $html .= '</table>';
 
@@ -527,12 +531,12 @@ class FacturaController
 
         $html .= '<div class="footer">';
         $html .= $empresa . ' | NIT: ' . ($nit ?: 'N/A') . '<br>';
-        $html .= 'Documento generado electrónicamente<br>' . date('d/m/Y H:i');
+        $html .= 'Documento generado electrÃ³nicamente<br>' . date('d/m/Y H:i');
         $html .= '</div>';
 
         $html .= '</body></html>';
 
-        // Generar PDF con mpdf (tamaño ticket 80mm)
+        // Generar PDF con mpdf (tamaÃ±o ticket 80mm)
         try {
             $mpdf = new \Mpdf\Mpdf([
                 'mode'          => 'utf-8',
@@ -545,7 +549,7 @@ class FacturaController
             ]);
             $mpdf->SetTitle(($copia ? 'COPIA - ' : '') . 'Factura #' . ($factura['codigo'] ?? ''));
             if ($copia) {
-                $mpdf->SetHTMLFooter('<div style="text-align:center;font-size:9px;color:#555">COPIA · Documento de consulta</div>');
+                $mpdf->SetHTMLFooter('<div style="text-align:center;font-size:9px;color:#555">COPIA Â· Documento de consulta</div>');
             }
             $mpdf->WriteHTML($html);
             $pdf = $mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);
@@ -566,12 +570,12 @@ class FacturaController
 
     /**
      * POST /api/facturacion-electronica/enviar
-     * Emite la factura electrónica ante la DIAN vía el servicio de FE
+     * Emite la factura electrÃ³nica ante la DIAN vÃ­a el servicio de FE
      */
     public function enviarElectronica(Request $r): void
     {
         if (!RoleMiddleware::hasPermission('facturacion.electronica') || !RoleMiddleware::hasPermission('facturacion.crear')) {
-            Response::error('No tiene permisos para emitir facturas electrónicas', 403);
+            Response::error('No tiene permisos para emitir facturas electrÃ³nicas', 403);
             return;
         }
 
@@ -586,22 +590,22 @@ class FacturaController
             return;
         }
         if ($fac['tipo'] !== 'ELECTRONICA') {
-            Response::error('La factura seleccionada no es electrónica', 422);
+            Response::error('La factura seleccionada no es electrÃ³nica', 422);
             return;
         }
         if ($fac['estado'] !== 'ACTIVA') {
-            Response::error('La factura no está activa', 422);
+            Response::error('La factura no estÃ¡ activa', 422);
             return;
         }
         if (!empty($fac['cufe'])) {
-            Response::error('La factura electrónica ya fue emitida. Consulta su copia en el historial.', 409);
+            Response::error('La factura electrÃ³nica ya fue emitida. Consulta su copia en el historial.', 409);
             return;
         }
 
         try {
             $service = new \SIG\Services\FacturacionElectronicaService();
 
-            // Verificar configuración mínima antes de intentar conectar
+            // Verificar configuraciÃ³n mÃ­nima antes de intentar conectar
             $cfg = $service->getConfiguracion();
             $requeridos = [
                 'nit'         => 'NIT',
@@ -618,8 +622,8 @@ class FacturaController
 
             if (!empty($faltantes)) {
                 Response::error(
-                    'Falta configurar la facturación electrónica: ' . implode(', ', $faltantes) .
-                    '. Complete los datos en Configuración → Facturación Electrónica.',
+                    'Falta configurar la facturaciÃ³n electrÃ³nica: ' . implode(', ', $faltantes) .
+                    '. Complete los datos en ConfiguraciÃ³n â†’ FacturaciÃ³n ElectrÃ³nica.',
                     422
                 );
             }
@@ -627,7 +631,7 @@ class FacturaController
             $res = $service->enviarFactura($idFactura);
 
             if (empty($res['success'])) {
-                Response::error($res['message'] ?? 'Error al emitir la factura electrónica', 422);
+                Response::error($res['message'] ?? 'Error al emitir la factura electrÃ³nica', 422);
                 return;
             }
 
@@ -636,10 +640,10 @@ class FacturaController
                 'cufe'       => $res['cufe'] ?? null,
                 'qr'         => $res['qr'] ?? null,
                 'comprobante_original' => $r->getBasePath() . '/facturacion/original/' . $idFactura,
-            ], $res['message'] ?? 'Factura electrónica emitida exitosamente');
+            ], $res['message'] ?? 'Factura electrÃ³nica emitida exitosamente');
             return;
         } catch (\Exception $e) {
-            Response::error('Error al emitir la factura electrónica: ' . $e->getMessage(), 500);
+            Response::error('Error al emitir la factura electrÃ³nica: ' . $e->getMessage(), 500);
         }
     }
 
@@ -651,7 +655,7 @@ class FacturaController
         }
         $id = (int)(($r->json() ?: $r->all())['id_factura'] ?? 0);
         if ($id <= 0) {
-            Response::error('ID inválido');
+            Response::error('ID invÃ¡lido');
             return;
         }
 

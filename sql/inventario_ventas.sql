@@ -63,6 +63,107 @@ INSERT INTO `vb_categorias` (`id_categoria`, `nombre`, `descripcion`, `activo`, 
 -- --------------------------------------------------------
 
 --
+-- Estructura de tabla para la tabla `vb_descuentos`
+--
+
+CREATE TABLE `vb_descuentos` (
+  `id_descuento` int(11) NOT NULL AUTO_INCREMENT,
+  `codigo` varchar(30) NOT NULL,
+  `nombre` varchar(150) NOT NULL,
+  `descripcion` varchar(255) DEFAULT NULL,
+  `tipo` enum('PORCENTAJE','VALOR') NOT NULL DEFAULT 'PORCENTAJE',
+  `valor` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `tope` decimal(12,2) DEFAULT NULL,
+  `ambito_fecha` enum('SIEMPRE','RANGO','FECHA','DIA','HORA') NOT NULL DEFAULT 'SIEMPRE',
+  `fecha` date DEFAULT NULL,
+  `fecha_inicio` date DEFAULT NULL,
+  `fecha_fin` date DEFAULT NULL,
+  `dia_semana` tinyint(4) DEFAULT NULL,
+  `hora_inicio` time DEFAULT NULL,
+  `hora_fin` time DEFAULT NULL,
+  `ambito_cliente` enum('TODOS','ESPECIFICOS') NOT NULL DEFAULT 'TODOS',
+  `ambito_producto` enum('TODOS','ESPECIFICOS') NOT NULL DEFAULT 'TODOS',
+  `activo` tinyint(1) NOT NULL DEFAULT 1,
+  `id_usuario` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id_descuento`),
+  UNIQUE KEY `uq_descuento_codigo` (`codigo`),
+  KEY `idx_descuento_activo` (`activo`),
+  KEY `idx_descuento_fechas` (`fecha_inicio`,`fecha_fin`)
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `vb_descuentos_clientes`
+--
+
+CREATE TABLE `vb_descuentos_clientes` (
+  `id_descuento` int(11) NOT NULL,
+  `id_cliente` int(10) unsigned NOT NULL,
+  PRIMARY KEY (`id_descuento`,`id_cliente`),
+  KEY `idx_dc_cliente` (`id_cliente`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `vb_turnos_pausas`
+--
+
+CREATE TABLE `vb_turnos_pausas` (
+  `id_pausa` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `id_turno` int(10) unsigned NOT NULL,
+  `id_usuario` int(10) unsigned NOT NULL,
+  `pausado_en` datetime NOT NULL,
+  `reanudado_en` datetime DEFAULT NULL,
+  `motivo` varchar(255) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id_pausa`),
+  KEY `idx_turno_pausa_turno` (`id_turno`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+--
+-- Estructura de tabla para la tabla `vb_descuentos_productos`
+--
+
+CREATE TABLE `vb_descuentos_productos` (
+  `id_descuento` int(11) NOT NULL,
+  `id_producto` int(10) unsigned NOT NULL,
+  PRIMARY KEY (`id_descuento`,`id_producto`),
+  KEY `idx_dp_producto` (`id_producto`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `vb_turnos_config`
+--
+
+CREATE TABLE `vb_turnos_config` (
+  `id_turno_config` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `codigo` varchar(20) DEFAULT NULL COMMENT 'Codigo unico del turno (letras y numeros)',
+  `id_usuario` int(10) unsigned DEFAULT NULL COMMENT 'Cajero al que pertenece el turno',
+  `nombre` varchar(100) NOT NULL,
+  `hora_inicio` time NOT NULL,
+  `hora_fin` time NOT NULL,
+  `base_diaria` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `dias_semana` varchar(20) NOT NULL DEFAULT '1,2,3,4,5,6,7' COMMENT '1=Lunes ... 7=Domingo',
+  `activo` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id_turno_config`),
+  UNIQUE KEY `uq_turno_config_codigo` (`codigo`),
+  KEY `idx_turno_config_activo` (`activo`),
+  KEY `idx_turno_config_usuario` (`id_usuario`)
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+
 -- Estructura de tabla para la tabla `vb_cierres_inventario`
 --
 
@@ -237,7 +338,8 @@ CREATE TABLE `vb_detalle_facturas` (
   `subtotal` decimal(14,2) NOT NULL DEFAULT 0.00 COMMENT 'Subtotal sin IVA',
   `total` decimal(14,2) NOT NULL DEFAULT 0.00 COMMENT 'Total con IVA',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  `cantidad_decimal` decimal(12,4) NOT NULL DEFAULT 0.0000 COMMENT 'Cantidad fraccionada decimal (ej: 0.5 varilla, 0.25 thinner)'
+  `cantidad_decimal` decimal(12,4) NOT NULL DEFAULT 0.0000 COMMENT 'Cantidad fraccionada decimal (ej: 0.5 varilla, 0.25 thinner)',
+  `descuento` decimal(14,2) NOT NULL DEFAULT 0.00
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -379,6 +481,8 @@ CREATE TABLE `vb_facturas` (
   `pago_recibido` decimal(14,2) NOT NULL DEFAULT 0.00,
   `cambio` decimal(14,2) NOT NULL DEFAULT 0.00,
   `descuento` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `id_descuento` int(11) DEFAULT NULL,
+  `descuento_codigo` varchar(30) DEFAULT NULL,
   `ganancia` decimal(14,2) NOT NULL DEFAULT 0.00,
   `cufe` varchar(250) DEFAULT NULL COMMENT 'CUFE para factura electrónica',
   `qr` text DEFAULT NULL COMMENT 'QR para factura electrónica',
@@ -1037,6 +1141,8 @@ INSERT INTO `vb_vendedores` (`id_vendedor`, `codigo`, `cedula`, `nombre`, `telef
 (1, 'V0001', '1234565789', 'PABLO', '3004554688', NULL, NULL, 0.00, 1, '2026-09-15 20:55:17', '2026-09-15 20:55:17'),
 (2, 'V0002', '2234556', 'LUIS', '3013851992', NULL, NULL, 0.00, 1, '2026-10-31 19:38:04', '2026-10-31 19:40:07');
 
+
+--
 --
 -- Índices para tablas volcadas
 --
@@ -1352,6 +1458,8 @@ ALTER TABLE `vb_vendedores`
   ADD KEY `idx_vend_nombre` (`nombre`),
   ADD KEY `idx_vend_activo` (`activo`);
 
+
+--
 --
 -- AUTO_INCREMENT de las tablas volcadas
 --
@@ -1367,7 +1475,22 @@ ALTER TABLE `vb_base_diaria`
 --
 ALTER TABLE `vb_categorias`
   MODIFY `id_categoria` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+-- AUTO_INCREMENT de la tabla `vb_descuentos`
+--
+ALTER TABLE `vb_descuentos`
+  MODIFY `id_descuento` int(11) NOT NULL AUTO_INCREMENT;
 
+--
+-- AUTO_INCREMENT de la tabla `vb_turnos_config`
+--
+ALTER TABLE `vb_turnos_config`
+  MODIFY `id_turno_config` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT de la tabla `vb_turnos_pausas`
+--
+ALTER TABLE `vb_turnos_pausas`
+  MODIFY `id_pausa` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
 --
 -- AUTO_INCREMENT de la tabla `vb_cierres_inventario`
 --
@@ -1572,10 +1695,29 @@ ALTER TABLE `vb_usuarios`
 ALTER TABLE `vb_vendedores`
   MODIFY `id_vendedor` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
+
+--
 --
 -- Restricciones para tablas volcadas
 --
+-- Filtros para la tabla `vb_descuentos_clientes`
+--
+ALTER TABLE `vb_descuentos_clientes`
+  ADD CONSTRAINT `fk_dc_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `vb_clientes` (`id_cliente`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_dc_descuento` FOREIGN KEY (`id_descuento`) REFERENCES `vb_descuentos` (`id_descuento`) ON DELETE CASCADE;
 
+--
+-- Filtros para la tabla `vb_descuentos_productos`
+--
+ALTER TABLE `vb_descuentos_productos`
+  ADD CONSTRAINT `fk_dp_descuento` FOREIGN KEY (`id_descuento`) REFERENCES `vb_descuentos` (`id_descuento`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_dp_producto` FOREIGN KEY (`id_producto`) REFERENCES `vb_productos` (`id_producto`) ON DELETE CASCADE;
+
+--
+-- Filtros para la tabla `vb_turnos_pausas`
+--
+ALTER TABLE `vb_turnos_pausas`
+  ADD CONSTRAINT `fk_turno_pausa_turno` FOREIGN KEY (`id_turno`) REFERENCES `vb_turnos_caja` (`id_turno`) ON DELETE CASCADE ON UPDATE CASCADE;
 --
 -- Filtros para la tabla `vb_creditos`
 --

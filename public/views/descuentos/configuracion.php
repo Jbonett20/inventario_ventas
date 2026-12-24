@@ -211,7 +211,7 @@ var ambitoClienteSel = 'TODOS';
 var ambitoProductoSel = 'TODOS';
 
 function escD(s) { if (s === null || s === undefined) return ''; return $('<div>').text(s).html(); }
-function moneyD(n) { return '$' + parseFloat(n || 0).toLocaleString('es-CO', {minimumFractionDigits:0, maximumFractionDigits:0}); }
+function moneyD(n) { return '$' + parseFloat(n || 0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
 function fechaD(v) { if (!v) return ''; var p = String(v).substring(0, 10).split('-'); return p.length === 3 ? (p[2] + '/' + p[1] + '/' + p[0]) : String(v); }
 
 function cargarDescuentos() {
