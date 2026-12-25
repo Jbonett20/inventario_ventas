@@ -50,7 +50,7 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
 </div>
 
 <?php if (!$puedeOperar): ?>
-<div class="turno-bloqueo">
+<div class="turno-bloqueo" id="turnoBloqueo" data-estado="<?= htmlspecialchars($estadoTurno, ENT_QUOTES, 'UTF-8') ?>">
     <div class="turno-capa">
         <div class="turno-capa-card">
             <?php if ($estadoTurno === 'PAUSADO'): ?>
@@ -218,7 +218,6 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
         </div>
 
         <!-- Vendedor -->
-        <?php if (!\SIG\Middleware\RoleMiddleware::isCajero()): ?>
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-body">
                 <div class="d-flex align-items-center justify-content-between mb-2">
@@ -263,7 +262,6 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
                 </div>
             </div>
         </div>
-        <?php endif; ?>
 
         <!-- Totales -->
         <div class="card border-0 shadow-sm mb-3">
@@ -410,10 +408,10 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
                     </div>
                 </div>
                 <div id="errorResumenTurno" class="alert alert-danger d-none" role="alert"></div>
-                <p class="mb-2">Cuenta e ingresa el efectivo que queda en caja:</p>
+                <p class="mb-2">Cuenta e ingresa el efectivo que queda en caja (sin puntos ni comas, por ejemplo 107100):</p>
                 <div class="input-group input-group-lg">
                     <span class="input-group-text">$</span>
-                    <input type="number" class="form-control" id="inputEfectivoContado" min="0" step="0.01" value="0">
+                    <input type="text" class="form-control" id="inputEfectivoContado" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="" placeholder="107100">
                 </div>
                 <div class="small mt-2" id="diferenciaTurno" aria-live="polite"></div>
             </div>
@@ -552,9 +550,15 @@ function cargarResumenTurno() {
     });
 }
 
+function leerEfectivoContado() {
+    var texto = String($('#inputEfectivoContado').val() || '').replace(/[.,\s]/g, '');
+    if (!/^\d+$/.test(texto)) return NaN;
+    return Number(texto);
+}
+
 function actualizarDiferenciaTurno() {
     if (!resumenTurnoActual) return;
-    var contado = Number($('#inputEfectivoContado').val());
+    var contado = leerEfectivoContado();
     if (!Number.isFinite(contado) || contado < 0) return;
 
     var diferencia = Math.round((contado - Number(resumenTurnoActual.efectivo_esperado)) * 100) / 100;
@@ -569,13 +573,37 @@ function actualizarDiferenciaTurno() {
 
 if ($('#modalCerrarTurno').length) {
     $('#modalCerrarTurno').on('shown.bs.modal', cargarResumenTurno);
-    $('#inputEfectivoContado').on('input', actualizarDiferenciaTurno);
+    // El efectivo contado se digita a mano: no se permite pegar ni arrastrar texto.
+    $('#inputEfectivoContado').on('input', function() {
+        this.value = this.value.replace(/[^\d]/g, '');
+        actualizarDiferenciaTurno();
+    }).on('paste drop', function(e) {
+        e.preventDefault();
+        PNotify.info({ text: 'Escribe el efectivo contado manualmente, no se permite pegar.' });
+    });
 }
 
+function construirMediosNoEfectivos(resumen) {
+    if (!resumen || !resumen.medios_no_efectivos || !resumen.medios_no_efectivos.length) {
+        return '<hr class="my-2"><div class="small text-muted">Sin movimientos por medios no efectivos.</div>';
+    }
+    var html = '<hr class="my-2"><div class="small fw-bold mb-1">Movimientos por medios no efectivos</div>' +
+        '<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr>' +
+        '<th>Metodo</th><th class="text-end">Ventas</th><th class="text-end">Devoluciones</th><th class="text-end">Egresos</th>' +
+        '</tr></thead><tbody>';
+    $.each(resumen.medios_no_efectivos, function(i, m) {
+        html += '<tr><td>' + escHtml2(m.metodo) + '</td>' +
+            '<td class="text-end">$' + formatoNumero(m.ventas) + '</td>' +
+            '<td class="text-end">$' + formatoNumero(m.devoluciones) + '</td>' +
+            '<td class="text-end">$' + formatoNumero(m.egresos) + '</td></tr>';
+    });
+    html += '</tbody></table></div>';
+    return html;
+}
 function cerrarTurno() {
-    var efectivoContado = Number($('#inputEfectivoContado').val());
+    var efectivoContado = leerEfectivoContado();
     if (!Number.isFinite(efectivoContado) || efectivoContado < 0) {
-        PNotify.error({ text: 'Ingresa un efectivo contado válido' });
+        PNotify.error({ text: 'Ingresa un efectivo contado válido (solo números, sin puntos ni comas)' });
         return;
     }
     if (!resumenTurnoActual) {
@@ -600,7 +628,8 @@ function cerrarTurno() {
                 $('#resumenCierreFinal').html(
                     '<div class="d-flex justify-content-between"><span>Efectivo esperado</span><strong>$' + formatoNumero(r.data.efectivo_esperado) + '</strong></div>' +
                     '<div class="d-flex justify-content-between"><span>Efectivo contado</span><strong>$' + formatoNumero(r.data.efectivo_contado) + '</strong></div>' +
-                    '<div class="d-flex justify-content-between"><span>Diferencia</span><strong>' + diferenciaTexto + '</strong></div>'
+                    '<div class="d-flex justify-content-between"><span>Diferencia</span><strong>' + diferenciaTexto + '</strong></div>' +
+                    construirMediosNoEfectivos(r.data.resumen)
                 );
                 $('#linkComprobanteTurno').attr(
                     'href',
@@ -2119,6 +2148,23 @@ $(function() {
         }
     });
 });
+
+// Si el cajero está bloqueado por falta de turno, consulta el estado periódicamente:
+// el turno configurado se abre solo al llegar su hora y la página se recarga para operar.
+if ($('#turnoBloqueo').length && $('#turnoBloqueo').data('estado') === 'SIN_TURNO') {
+    var verificandoTurno = false;
+    setInterval(function() {
+        if (verificandoTurno || document.hidden) return;
+        verificandoTurno = true;
+        $.getJSON(BASE_URL + '/facturacion/turno/estado')
+            .done(function(r) {
+                if (r.success && r.data && r.data.turno && (r.data.estado === 'ACTIVO' || r.data.estado === 'PAUSADO' || r.data.estado === 'FUERA_DE_HORARIO')) {
+                    window.location.reload();
+                }
+            })
+            .always(function() { verificandoTurno = false; });
+    }, 30000);
+}
 
 // Evitar submit con Enter en el input de búsqueda que agregue producto
 $('#buscarProducto').on('keydown', function(e) {

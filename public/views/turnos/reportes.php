@@ -200,7 +200,7 @@
                 <div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-1"></i>Cargando detalle...</div>
             </div>
             <div class="modal-footer bg-light">
-                <a class="btn btn-outline-primary" id="detalleTurnoImprimir" target="_blank" rel="noopener"><i class="fas fa-print me-1"></i>Imprimir comprobante</a>
+                <a class="btn btn-outline-primary" id="detalleTurnoImprimir" target="_blank" rel="noopener"><i class="fas fa-file-invoice me-1"></i>Ver comprobante</a>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
             </div>
         </div>
@@ -439,7 +439,7 @@ function renderTurnosPagina(data) {
             : '<span class="badge bg-warning bg-opacity-10 text-warning">Abierto</span>';
         var comprobante = cerrado
             ? '<a class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener" href="' +
-              BASE_URL + '/facturacion/turno/' + encodeURIComponent(t.id_turno) + '/imprimir" title="Comprobante de cierre">' +
+              BASE_URL + '/facturacion/turno/' + encodeURIComponent(t.id_turno) + '/comprobante" title="Comprobante de cierre">' +
               '<i class="fas fa-file-pdf"></i></a>'
             : '<span class="text-muted">—</span>';
         var turnoAsignado = t.turno_codigo || t.turno_nombre
@@ -539,7 +539,7 @@ function renderPaginacionTurnos(p) {
 function verDetalleTurno(idTurno) {
     $('#detalleTurnoId').text('#' + idTurno);
     $('#detalleTurnoBody').html('<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-1"></i>Cargando detalle...</div>');
-    $('#detalleTurnoImprimir').attr('href', BASE_URL + '/facturacion/turno/' + encodeURIComponent(idTurno) + '/imprimir');
+    $('#detalleTurnoImprimir').attr('href', BASE_URL + '/facturacion/turno/' + encodeURIComponent(idTurno) + '/comprobante');
     $('#modalDetalleTurno').modal('show');
     $.getJSON(BASE_URL + '/turnos/reportes/turno/' + encodeURIComponent(idTurno))
         .done(function(r) {

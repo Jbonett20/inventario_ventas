@@ -35,6 +35,75 @@ class TurnoCaja
     }
 
     /**
+     * Abre automáticamente el turno configurado del cajero cuando ya llegó su hora de inicio
+     * y todavía no lo ha abierto. No lanza errores: si no aplica o falla, el cajero sigue
+     * viendo su estado normal.
+     */
+    public function aperturaAutomatica(int $idUsuario): ?array
+    {
+        if ($idUsuario <= 0) {
+            return null;
+        }
+        try {
+            $usuario = $this->db->fetchOne(
+                'SELECT tipo FROM vb_usuarios WHERE id_usuario = :id',
+                ['id' => $idUsuario]
+            );
+            if ($usuario === null || !in_array((int)$usuario['tipo'], [0, 1], true)) {
+                return null;
+            }
+            if ($this->obtenerAbierto($idUsuario) !== null) {
+                return null;
+            }
+
+            $configModel = new TurnoCajaConfig();
+            $hoy = date('Y-m-d');
+            $ahora = date('H:i');
+            $dia = (int)date('N');
+            $candidato = null;
+            foreach ($configModel->listar() as $config) {
+                if ((int)$config['activo'] !== 1 || (int)($config['id_usuario'] ?? 0) !== $idUsuario) {
+                    continue;
+                }
+                if ($config['fecha_programada'] !== null) {
+                    if ((string)$config['fecha_programada'] !== $hoy) {
+                        continue;
+                    }
+                } elseif (!in_array($dia, $config['dias'], true)) {
+                    continue;
+                }
+                if ((string)$config['hora_inicio'] > $ahora) {
+                    continue;
+                }
+                if ($candidato === null || (string)$config['hora_inicio'] < (string)$candidato['hora_inicio']) {
+                    $candidato = $config;
+                }
+            }
+            if ($candidato === null) {
+                return null;
+            }
+            if ($configModel->fueCerrado((int)$candidato['id_turno_config'])) {
+                return null;
+            }
+
+            $idTurno = $this->abrir($idUsuario, (float)$candidato['base_diaria'], (int)$candidato['id_turno_config']);
+            return $this->obtener($idTurno);
+        } catch (Throwable $e) {
+            error_log('Apertura automática de turno falló para el usuario ' . $idUsuario . ': ' . $e->getMessage());
+            return null;
+        }
+    }
+
+        /**
+     * Indica si el cajero tiene un turno abierto o pausado que debe cerrarse antes de abrir otro.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function turnoPendienteCierre(int $idUsuario): ?array
+    {
+        return $this->obtenerAbierto($idUsuario);
+    }
+/**
      * Estado del turno del cajero para la vista de facturación.
      *
      * @return array<string, mixed>
@@ -50,10 +119,22 @@ class TurnoCaja
         }
         $turno = $this->obtenerAbierto($idUsuario);
         if ($turno === null) {
-            return ['estado' => 'SIN_TURNO', 'turno' => null, 'mensaje' => 'No tienes turno activo para este día.'];
+            $turno = $this->aperturaAutomatica($idUsuario);
+            if ($turno === null) {
+                return ['estado' => 'SIN_TURNO', 'turno' => null, 'mensaje' => 'No tienes turno activo para este día.'];
+            }
         }
         if ((string)$turno['fecha'] !== date('Y-m-d')) {
-            return ['estado' => 'SIN_TURNO', 'turno' => null, 'mensaje' => 'No tienes turno activo para este día.'];
+            $fecha = date('d/m/Y', strtotime((string)$turno['fecha']));
+            return [
+                'estado' => 'TURNO_ANTERIOR',
+                'turno' => $turno,
+                'mensaje' => 'Tu turno #' . (int)$turno['id_turno'] . ' sigue abierto desde el ' . $fecha . '. Ciérralo antes de abrir un turno de hoy.',
+            ];
+        }
+        $fueraDeHorario = $this->mensajeFueraDeHorario($turno);
+        if ($fueraDeHorario !== null) {
+            return ['estado' => 'FUERA_DE_HORARIO', 'turno' => $turno, 'mensaje' => $fueraDeHorario];
         }
         if ($turno['estado'] === 'PAUSADO') {
             return ['estado' => 'PAUSADO', 'turno' => $turno, 'mensaje' => 'Tu turno está en pausa. Reanúdalo para poder facturar.'];
@@ -62,7 +143,7 @@ class TurnoCaja
     }
 
     /** @return array<string, mixed>|null */
-    public function obtener(int $idTurno): ?array
+    public function obtener(int $idTurno): array
     {
         return $this->db->fetchOne(
             "SELECT t.id_turno, t.id_usuario, t.id_turno_config, t.fecha, t.base_inicial, t.base_diaria,
@@ -83,13 +164,13 @@ class TurnoCaja
      * Obtiene y bloquea el turno abierto dentro de la transacción que registra el movimiento.
      * Un turno pausado no permite registrar movimientos.
      */
-    public function bloquearTurnoAbierto(int $idUsuario): ?int
+    public function bloquearTurnoAbierto(int $idUsuario): int
     {
         if (!$this->db->getConnection()->inTransaction()) {
             throw new LogicException('El turno solo puede bloquearse dentro de una transacción.');
         }
 
-        $sql = "SELECT id_turno, estado FROM vb_turnos_caja
+        $sql = "SELECT id_turno, fecha, estado, hora_inicio_prevista, hora_fin_prevista FROM vb_turnos_caja
                 WHERE id_usuario = :id_usuario AND estado IN ('ABIERTO', 'PAUSADO')
                 ORDER BY id_turno DESC LIMIT 1";
         if ($this->db->getConnection()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql') {
@@ -98,7 +179,23 @@ class TurnoCaja
         $turno = $this->db->fetchOne($sql, ['id_usuario' => $idUsuario]);
 
         if ($turno === null) {
-            return null;
+            $turno = $this->aperturaAutomatica($idUsuario);
+            if ($turno === null) {
+                return null;
+            }
+            $turno = $this->db->fetchOne(
+                "SELECT id_turno, fecha, estado, hora_inicio_prevista, hora_fin_prevista FROM vb_turnos_caja
+                 WHERE id_turno = :id_turno",
+                ['id_turno' => (int)$turno['id_turno']]
+            );
+        }
+        if ((string)$turno['fecha'] !== date('Y-m-d')) {
+            $fecha = date('d/m/Y', strtotime((string)$turno['fecha']));
+            throw new DomainException('Tu turno #' . (int)$turno['id_turno'] . ' sigue abierto desde el ' . $fecha . '. Ciérralo antes de registrar movimientos de hoy.');
+        }
+        $fueraDeHorario = $this->mensajeFueraDeHorario($turno);
+        if ($fueraDeHorario !== null) {
+            throw new DomainException($fueraDeHorario);
         }
         if ($turno['estado'] === 'PAUSADO') {
             throw new DomainException('Tu turno está en pausa. Reanúdalo para poder registrar movimientos.');
@@ -238,7 +335,7 @@ class TurnoCaja
             }
 
             $turnoActivo = $this->db->fetchOne(
-                "SELECT id_turno, estado FROM vb_turnos_caja
+                "SELECT id_turno, fecha, estado FROM vb_turnos_caja
                  WHERE id_usuario = :id_usuario AND estado IN ('ABIERTO', 'PAUSADO')
                  ORDER BY id_turno DESC LIMIT 1 FOR UPDATE",
                 ['id_usuario' => $idUsuario]
@@ -249,6 +346,11 @@ class TurnoCaja
                     ['id' => $idUsuario]
                 );
                 $quien = $nombreCajero['nombre'] ?? 'El cajero';
+                $fechaActivo = (string)($turnoActivo['fecha'] ?? '');
+                if ($fechaActivo !== '' && $fechaActivo !== date('Y-m-d')) {
+                    $fecha = date('d/m/Y', strtotime($fechaActivo));
+                    throw new DomainException($quien . ' tiene el turno #' . (int)$turnoActivo['id_turno'] . ' abierto desde el ' . $fecha . '. Ciérralo antes de abrir un turno nuevo.');
+                }
                 throw new DomainException($turnoActivo['estado'] === 'PAUSADO'
                     ? $quien . ' ya tiene un turno en pausa. Reanúdalo desde Configuración de Turnos.'
                     : $quien . ' ya tiene un turno de caja abierto.');
@@ -266,7 +368,11 @@ class TurnoCaja
                 if ((new TurnoCajaConfig())->fueCerrado((int)$config['id_turno_config'])) {
                     throw new DomainException('Este turno ya fue cerrado definitivamente. Crea un turno nuevo para el cajero.');
                 }
-                if (!in_array((int)date('N'), $config['dias'], true)) {
+                if (!empty($config['fecha_programada']) && (string)$config['fecha_programada'] !== date('Y-m-d')) {
+                    $fechaConfig = date('d/m/Y', strtotime((string)$config['fecha_programada']));
+                    throw new DomainException('El turno seleccionado esta programado para el ' . $fechaConfig . '.');
+                }
+                if (empty($config['fecha_programada']) && !in_array((int)date('N'), $config['dias'], true)) {
                     throw new DomainException('El turno seleccionado no está programado para el día de hoy.');
                 }
                 $baseInicial = (float)$config['base_diaria'];
@@ -277,7 +383,11 @@ class TurnoCaja
                     $config = null;
                 }
                 if ($config !== null && (int)$config['activo'] === 1) {
-                    if (!in_array((int)date('N'), $config['dias'], true)) {
+                    if (!empty($config['fecha_programada']) && (string)$config['fecha_programada'] !== date('Y-m-d')) {
+                        $fechaConfig = date('d/m/Y', strtotime((string)$config['fecha_programada']));
+                        throw new DomainException('Tu turno esta programado para el ' . $fechaConfig . '.');
+                    }
+                    if (empty($config['fecha_programada']) && !in_array((int)date('N'), $config['dias'], true)) {
                         throw new DomainException('Tu turno no está programado para el día de hoy.');
                     }
                     $baseInicial = (float)$config['base_diaria'];
@@ -328,13 +438,21 @@ class TurnoCaja
         $this->db->beginTransaction();
         try {
             $turno = $this->db->fetchOne(
-                "SELECT id_turno, estado FROM vb_turnos_caja
+                "SELECT id_turno, fecha, estado, hora_inicio_prevista, hora_fin_prevista FROM vb_turnos_caja
                  WHERE id_usuario = :id_usuario AND estado IN ('ABIERTO', 'PAUSADO')
                  ORDER BY id_turno DESC LIMIT 1 FOR UPDATE",
                 ['id_usuario' => $idUsuario]
             );
             if (!$turno) {
                 throw new DomainException('No tienes un turno activo para pausar.');
+            }
+            if ((string)$turno['fecha'] !== date('Y-m-d')) {
+                $fecha = date('d/m/Y', strtotime((string)$turno['fecha']));
+                throw new DomainException('El turno #' . (int)$turno['id_turno'] . ' es del ' . $fecha . ' y no se puede pausar como turno de hoy. Ciérralo para liberar la caja.');
+            }
+            $fueraDeHorario = $this->mensajeFueraDeHorario($turno);
+            if ($fueraDeHorario !== null) {
+                throw new DomainException($fueraDeHorario);
             }
             if ($turno['estado'] === 'PAUSADO') {
                 throw new DomainException('El turno ya está en pausa.');
@@ -373,13 +491,21 @@ class TurnoCaja
         $this->db->beginTransaction();
         try {
             $turno = $this->db->fetchOne(
-                "SELECT id_turno, estado FROM vb_turnos_caja
+                "SELECT id_turno, fecha, estado, hora_inicio_prevista, hora_fin_prevista FROM vb_turnos_caja
                  WHERE id_usuario = :id_usuario AND estado IN ('ABIERTO', 'PAUSADO')
                  ORDER BY id_turno DESC LIMIT 1 FOR UPDATE",
                 ['id_usuario' => $idUsuario]
             );
             if (!$turno) {
                 throw new DomainException('No tienes un turno activo para reanudar.');
+            }
+            if ((string)$turno['fecha'] !== date('Y-m-d')) {
+                $fecha = date('d/m/Y', strtotime((string)$turno['fecha']));
+                throw new DomainException('El turno #' . (int)$turno['id_turno'] . ' es del ' . $fecha . ' y no se puede reanudar como turno de hoy. Ciérralo para liberar la caja.');
+            }
+            $fueraDeHorario = $this->mensajeFueraDeHorario($turno);
+            if ($fueraDeHorario !== null) {
+                throw new DomainException($fueraDeHorario);
             }
             if ($turno['estado'] !== 'PAUSADO') {
                 throw new DomainException('El turno no está en pausa.');
@@ -428,7 +554,7 @@ class TurnoCaja
             }
 
             $turno = $this->db->fetchOne(
-                "SELECT id_turno, estado FROM vb_turnos_caja
+                "SELECT id_turno, fecha, estado, hora_inicio_prevista, hora_fin_prevista FROM vb_turnos_caja
                  WHERE id_turno = :id_turno AND id_usuario = :id_usuario AND estado IN ('ABIERTO', 'PAUSADO')
                  FOR UPDATE",
                 ['id_turno' => $idTurno, 'id_usuario' => $idUsuario]
@@ -480,7 +606,7 @@ class TurnoCaja
     }
 
     /**
-     * Reporte de turnos de caja agrupados por día, mes o año.
+     * Reporte de turnos de caja agrupados por día, mes ?? año.
      *
      * @return array{agrupacion: string, inicio: string, fin: string, periodo_inicio: string, periodo_fin: string,
      *               turnos: list<array<string, mixed>>, grupos: list<array<string, mixed>>,
@@ -758,6 +884,26 @@ class TurnoCaja
         if (!is_finite($monto) || $monto < 0 || $monto > self::MAXIMO_MONTO) {
             throw new InvalidArgumentException('El monto debe ser un número no negativo y válido.');
         }
+    }
+
+    /** @param array<string, mixed> $turno */
+    private function mensajeFueraDeHorario(array $turno): ?string
+    {
+        $inicio = trim((string)($turno['hora_inicio_prevista'] ?? ''));
+        $fin = trim((string)($turno['hora_fin_prevista'] ?? ''));
+        if ($inicio === '' || $fin === '') {
+            return null;
+        }
+        $inicio = substr($inicio, 0, 5);
+        $fin = substr($fin, 0, 5);
+        $ahora = date('H:i');
+        $dentro = $inicio <= $fin
+            ? ($ahora >= $inicio && $ahora <= $fin)
+            : ($ahora >= $inicio || $ahora <= $fin);
+        if ($dentro) {
+            return null;
+        }
+        return 'Tu turno está programado de ' . $inicio . ' a ' . $fin . '. Solo puedes operar dentro de ese horario.';
     }
 
     /**

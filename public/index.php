@@ -22,7 +22,7 @@ if (!headers_sent()) {
 }
 
 // Reportar errores solo en desarrollo
-$env = getenv('APP_ENV') ?: 'development';
+$env = getenv('APP_ENV') ?? 'development';
 if ($env === 'development') {
     error_reporting(E_ALL);
     ini_set('display_errors', 1);
@@ -257,6 +257,7 @@ $router->post('/facturacion/turno/reanudar', 'TurnoCajaController@reanudar', ['S
 $router->get('/turnos/configuracion',           'ConfigTurnosController@index', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
 $router->get('/turnos/configuracion/datos',     'ConfigTurnosController@datos', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
 $router->post('/turnos/configuracion/guardar',  'ConfigTurnosController@guardar', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
+$router->post('/turnos/configuracion/clonar', 'ConfigTurnosController@clonar', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
 $router->post('/turnos/configuracion/eliminar', 'ConfigTurnosController@eliminar', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
 $router->post('/turnos/configuracion/abrir',    'ConfigTurnosController@abrir', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);
 $router->post('/turnos/configuracion/pausar',   'ConfigTurnosController@pausar', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:turnos.configurar']);

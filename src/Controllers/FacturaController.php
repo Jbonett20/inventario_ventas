@@ -46,6 +46,10 @@ class FacturaController
         $turnoCaja = new TurnoCaja();
         // Administradores y superadministradores no tienen turno: ellos configuran y abren turnos.
         $esCajero = RoleMiddleware::isCajero();
+        if ($esCajero && $userId !== null) {
+            // Si ya llegó la hora del turno configurado, se abre solo al entrar al punto de venta.
+            $turnoCaja->aperturaAutomatica($userId);
+        }
         $turnoAbierto = ($esCajero && $userId !== null) ? $turnoCaja->obtenerAbierto($userId) : null;
         $turnoEstado = ($esCajero && $userId !== null)
             ? $turnoCaja->estadoCajero($userId)
@@ -422,20 +426,20 @@ class FacturaController
         $html = '<!DOCTYPE html><html><head><meta charset="utf-8">';
         $html .= '<style>';
         $html .= '@page{size:80mm 297mm;margin:0}';
-        $html .= 'body{font-family:"Courier New",monospace;font-size:9px;color:#000;margin:0;padding:0;width:72mm}';
+        $html .= 'body{font-family:"Courier New",monospace;font-size:12px;color:#000;margin:0;padding:0;width:72mm}';
         $html .= '.center{text-align:center}';
         $html .= '.header{border-bottom:1px dashed #000;padding-bottom:6px;margin-bottom:6px}';
         $html .= '.header h1{font-size:12px;margin:0;text-transform:uppercase}';
-        $html .= '.header p{margin:1px 0;font-size:8px}';
+        $html .= '.header p{margin:1px 0;font-size:11px}';
         $html .= '.divider{border-bottom:1px dashed #000;margin:4px 0}';
         $html .= 'table.items{width:100%;border-collapse:collapse}';
-        $html .= 'table.items td{padding:1px 0;font-size:9px}';
-        $html .= 'table.items .prod-desc{font-size:8px}';
+        $html .= 'table.items td{padding:1px 0;font-size:12px}';
+        $html .= 'table.items .prod-desc{font-size:11px}';
         $html .= '.totals{width:100%;margin-top:4px}';
-        $html .= '.totals td{padding:1px 0;font-size:9px}';
-        $html .= '.total-row td{font-weight:bold;font-size:11px}';
-        $html .= '.footer{text-align:center;font-size:7px;margin-top:8px;padding-top:4px;border-top:1px dashed #000}';
-        $html .= '.cufe-block{font-size:7px;word-break:break-all;margin-top:6px;padding:4px;border-top:1px dashed #000}';
+        $html .= '.totals td{padding:1px 0;font-size:12px}';
+        $html .= '.total-row td{font-weight:bold;font-size:14px}';
+        $html .= '.footer{text-align:center;font-size:10px;margin-top:8px;padding-top:4px;border-top:1px dashed #000}';
+        $html .= '.cufe-block{font-size:10px;word-break:break-all;margin-top:6px;padding:4px;border-top:1px dashed #000}';
         $html .= '.watermark{position:fixed;top:58mm;left:0;width:72mm;text-align:center;font-size:26px;font-weight:bold;color:rgba(0,0,0,0.13);transform:rotate(-45deg);letter-spacing:3px;z-index:-1000}';
         $html .= '</style></head><body>';
         if ($copia) {
@@ -487,7 +491,7 @@ class FacturaController
             $html .= '<td class="prod-desc">' . htmlspecialchars($det['descripcion'] ?? '') . '</td>';
             $html .= '<td style="text-align:right;width:55px">$' . $total . '</td>';
             $html .= '</tr>';
-            $html .= '<tr><td></td><td style="font-size:7px;color:#555">' . $cantidad . ' x $' . $pUnit . ' | IVA ' . ($det['iva'] ?? 0) . '%</td><td></td></tr>';
+            $html .= '<tr><td></td><td style="font-size:10px;color:#555">' . $cantidad . ' x $' . $pUnit . ' | IVA ' . ($det['iva'] ?? 0) . '%</td><td></td></tr>';
         }
         $html .= '</table>';
 
@@ -511,8 +515,8 @@ class FacturaController
         $pagosFac = $factura['pagos'] ?? [];
         if (count($pagosFac) > 1) {
             foreach ($pagosFac as $pg) {
-                $html .= '<tr><td style="font-size:7px">' . htmlspecialchars($pg['metodo']) . ':</td>' .
-                         '<td style="text-align:right;font-size:7px">$' . number_format($pg['monto'] ?? 0, 2, ',', '.') . '</td></tr>';
+                $html .= '<tr><td style="font-size:10px">' . htmlspecialchars($pg['metodo']) . ':</td>' .
+                         '<td style="text-align:right;font-size:10px">$' . number_format($pg['monto'] ?? 0, 2, ',', '.') . '</td></tr>';
             }
         }
 
@@ -549,7 +553,7 @@ class FacturaController
             ]);
             $mpdf->SetTitle(($copia ? 'COPIA - ' : '') . 'Factura #' . ($factura['codigo'] ?? ''));
             if ($copia) {
-                $mpdf->SetHTMLFooter('<div style="text-align:center;font-size:9px;color:#555">COPIA Â· Documento de consulta</div>');
+                $mpdf->SetHTMLFooter('<div style="text-align:center;font-size:10px;color:#555">COPIA Â· Documento de consulta</div>');
             }
             $mpdf->WriteHTML($html);
             $pdf = $mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);
