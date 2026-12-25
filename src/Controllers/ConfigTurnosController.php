@@ -73,13 +73,44 @@ class ConfigTurnosController
             return;
         }
 
-        $data = $request->json() ?: $request->all();
+        $data = $request->json() ?? $request->all();
         $id = filter_var($data['id_turno_config'] ?? 0, FILTER_VALIDATE_INT);
         $id = ($id !== false && $id > 0) ? $id : 0;
 
         try {
             $turno = $this->model->guardar($data, $id);
             Response::success($turno, $id > 0 ? 'Turno actualizado correctamente.' : 'Turno creado correctamente.');
+        } catch (InvalidArgumentException $e) {
+            Response::error($e->getMessage(), 422);
+        } catch (DomainException $e) {
+            Response::error($e->getMessage(), 409);
+        }
+    }
+
+        /**
+     * POST /turnos/configuracion/clonar
+     * Crea un turno independiente por cada da seleccionado a partir de una configuracin base.
+     */
+    public function clonar(Request $request): void
+    {
+        if (!RoleMiddleware::hasPermission('turnos.configurar')) {
+            Response::error('No tienes permiso para configurar turnos.', 403);
+            return;
+        }
+
+        $data = $request->json() ?? $request->all();
+
+        try {
+            $creados = $this->model->clonarPorDias($data);
+            Response::success(
+                [
+                    'turnos'   => $creados,
+                    'cantidad' => count($creados),
+                ],
+                count($creados) === 1
+                    ? 'Se creo 1 turno independiente.'
+                    : 'Se crearon ' . count($creados) . ' turnos independientes.'
+            );
         } catch (InvalidArgumentException $e) {
             Response::error($e->getMessage(), 422);
         } catch (DomainException $e) {
@@ -97,7 +128,7 @@ class ConfigTurnosController
             return;
         }
 
-        $data = $request->json() ?: $request->all();
+        $data = $request->json() ?? $request->all();
         $id = filter_var($data['id_turno_config'] ?? 0, FILTER_VALIDATE_INT);
         if ($id === false || $id <= 0) {
             Response::error('El turno configurado no es válido.', 422);
@@ -125,7 +156,7 @@ class ConfigTurnosController
             return;
         }
 
-        $data = $request->json() ?: $request->all();
+        $data = $request->json() ?? $request->all();
         $codigo = strtoupper(trim((string)($data['codigo'] ?? '')));
         $id = filter_var($data['id_turno_config'] ?? 0, FILTER_VALIDATE_INT);
         $id = ($id !== false && $id > 0) ? $id : 0;
@@ -154,17 +185,32 @@ class ConfigTurnosController
             Response::error('El turno no tiene un cajero asignado.', 422);
             return;
         }
-        if (!in_array((int)date('N'), $config['dias'], true)) {
+        $turnoCaja = new \SIG\Models\TurnoCaja();
+        $pendiente = $turnoCaja->turnoPendienteCierre($idCajero);
+        if ($pendiente !== null) {
+            $fecha = date('d/m/Y', strtotime((string)($pendiente['fecha'] ?? '')));
+            $estado = ($pendiente['estado'] ?? '') === 'PAUSADO' ? 'en pausa' : 'abierto';
+            Response::error(
+                'El cajero tiene el turno #' . (int)$pendiente['id_turno'] . ' ' . $estado . ' desde el ' . $fecha . '. Debe cerrarlo antes de abrir otro turno.',
+                409
+            );
+            return;
+        }
+        if (!empty($config['fecha_programada']) && (string)$config['fecha_programada'] !== date('Y-m-d')) {
+            $fechaConfig = date('d/m/Y', strtotime((string)$config['fecha_programada']));
+            Response::error('El turno esta programado para el ' . $fechaConfig . '.', 409);
+            return;
+        }
+        if (empty($config['fecha_programada']) && !in_array((int)date('N'), $config['dias'], true)) {
             Response::error('El turno no está programado para el día de hoy.', 409);
             return;
         }
 
         try {
-            $turnoCaja = new \SIG\Models\TurnoCaja();
             $idTurno = $turnoCaja->abrir($idCajero, (float)$config['base_diaria'], (int)$config['id_turno_config']);
             Response::success(
                 ['id_turno' => $idTurno, 'id_usuario' => $idCajero, 'turno' => $turnoCaja->obtenerAbierto($idCajero)],
-                'Turno abierto correctamente para ' . ($config['cajero_nombre'] ?: 'el cajero') . '.'
+                'Turno abierto correctamente para ' . ($config['cajero_nombre'] ?? 'el cajero') . '.'
             );
         } catch (InvalidArgumentException $e) {
             Response::error($e->getMessage(), 422);
@@ -184,7 +230,7 @@ class ConfigTurnosController
             return;
         }
 
-        $data = $request->json() ?: $request->all();
+        $data = $request->json() ?? $request->all();
         $idCajero = $this->resolverCajero($data);
         if ($idCajero <= 0) {
             Response::error('Selecciona el cajero cuyo turno deseas pausar.', 422);
@@ -217,7 +263,7 @@ class ConfigTurnosController
             return;
         }
 
-        $data = $request->json() ?: $request->all();
+        $data = $request->json() ?? $request->all();
         $idCajero = $this->resolverCajero($data);
         if ($idCajero <= 0) {
             Response::error('Selecciona el cajero cuyo turno deseas reanudar.', 422);
@@ -272,7 +318,7 @@ class ConfigTurnosController
         $hoy = date('Y-m-d');
         $filas = \SIG\Core\Database::getInstance()->select(
             "SELECT u.id_usuario, u.nombre_usuario, u.nombre_completo, u.email, u.ultimo_login,
-                    t.id_turno, t.id_turno_config, t.estado AS estado_turno, t.base_inicial,
+                    t.id_turno, t.id_turno_config, t.estado AS estado_turno, t.fecha AS fecha_turno, t.base_inicial,
                     t.base_diaria, t.abierto_en, t.pausado_en,
                     c.nombre AS turno_nombre, c.codigo AS turno_codigo, c.hora_inicio, c.hora_fin,
                     tc.id_turno_config AS config_id, tc.codigo AS config_codigo, tc.nombre AS config_nombre,
@@ -307,8 +353,10 @@ class ConfigTurnosController
             $f['id_usuario'] = (int)$f['id_usuario'];
             $f['id_turno'] = $f['id_turno'] !== null ? (int)$f['id_turno'] : null;
             $f['id_turno_config'] = $f['id_turno_config'] !== null ? (int)$f['id_turno_config'] : null;
-            $f['nombre_completo'] = (string)($f['nombre_completo'] ?: $f['nombre_usuario']);
-            $f['estado_turno'] = $f['estado_turno'] ?: 'SIN_TURNO';
+            $f['nombre_completo'] = (string)($f['nombre_completo'] ?? $f['nombre_usuario']);
+            $f['estado_turno'] = $f['estado_turno'] ?? 'SIN_TURNO';
+            $f['fecha_turno'] = $f['fecha_turno'] ?? null;
+            $f['turno_anterior'] = $f['fecha_turno'] !== null && (string)$f['fecha_turno'] !== date('Y-m-d');
             $f['base_inicial'] = $f['base_inicial'] !== null ? (float)$f['base_inicial'] : null;
             $f['base_diaria'] = $f['base_diaria'] !== null ? (float)$f['base_diaria'] : null;
             $f['hora_inicio'] = $f['hora_inicio'] ? substr((string)$f['hora_inicio'], 0, 5) : null;

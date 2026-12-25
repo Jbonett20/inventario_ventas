@@ -384,91 +384,9 @@ class TurnoCajaController
         $html .= '<tr><td>Cambio entregado</td><td class="right">' . $d($resumen['cambio_total'] ?? 0) . '</td></tr>';
         $html .= '</tbody></table>';
 
-        $html .= '<div class="divider"></div>';
-        $html .= '<div class="section">Transacciones del turno</div>';
-        $html .= $this->tablaTransacciones($idTurno);
-
         $html .= '<div class="firma"><div class="linea"></div>Firma del cajero<br>' . $e($turno['cajero_nombre'] ?? '') . '</div>';
         $html .= '<div class="footer">' . $e($empresaNombre) . ($empresaNit !== '' ? ' · NIT: ' . $e($empresaNit) : '') . '<br>Recibo generado el ' . date('d/m/Y H:i') . '</div>';
         $html .= '</body></html>';
-
-        return $html;
-    }
-
-    private function tablaTransacciones(int $idTurno): string
-    {
-        $db = \SIG\Core\Database::getInstance();
-        $e = static fn(mixed $v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-        $d = static fn(mixed $v): string => '$' . number_format((float)$v, 2, ',', '.');
-        $hora = static function (mixed $v): string {
-            $ts = strtotime((string)$v);
-            return $ts ? date('h:i A', $ts) : '';
-        };
-
-        $html = '';
-
-        $facturas = $db->select(
-            "SELECT f.id_factura, f.codigo, f.total, f.tipo_pago, f.estado, f.hora, f.created_at,
-                    COALESCE(c.nombre, 'Consumidor final') AS cliente_nombre
-             FROM vb_facturas f
-             LEFT JOIN vb_clientes c ON c.id_cliente = f.id_cliente
-             WHERE f.id_turno = :turno
-             ORDER BY f.id_factura ASC",
-            ['turno' => $idTurno]
-        );
-        $html .= '<div class="section" style="margin-top:3px">Ventas / facturas</div>';
-        if ($facturas) {
-            $html .= '<table><thead><tr><th>Hora</th><th>Factura</th><th class="right">Total</th></tr></thead><tbody>';
-            foreach ($facturas as $f) {
-                $estado = $f['estado'] === 'ANULADA' ? ' (ANULADA)' : '';
-                $html .= '<tr><td>' . $e($hora($f['hora'] ?? $f['created_at'])) . '</td>';
-                $html .= '<td>' . $e($f['codigo']) . $estado . '<br><span style="font-size:7px">' . $e($f['cliente_nombre']) . ' · ' . $e($f['tipo_pago']) . '</span></td>';
-                $html .= '<td class="right">' . $d($f['total']) . '</td></tr>';
-            }
-            $html .= '</tbody></table>';
-        } else {
-            $html .= '<div class="subtitle" style="text-align:left">Sin facturas registradas.</div>';
-        }
-
-        $devoluciones = $db->select(
-            "SELECT d.id_devolucion, d.codigo, d.total, d.tipo_pago, d.created_at
-             FROM vb_devoluciones d
-             WHERE d.id_turno = :turno
-             ORDER BY d.id_devolucion ASC",
-            ['turno' => $idTurno]
-        );
-        $html .= '<div class="section" style="margin-top:4px">Devoluciones</div>';
-        if ($devoluciones) {
-            $html .= '<table><thead><tr><th>Hora</th><th>Código</th><th class="right">Total</th></tr></thead><tbody>';
-            foreach ($devoluciones as $dv) {
-                $html .= '<tr><td>' . $e($hora($dv['created_at'])) . '</td>';
-                $html .= '<td>' . $e($dv['codigo']) . '<br><span style="font-size:7px">' . $e($dv['tipo_pago']) . '</span></td>';
-                $html .= '<td class="right">' . $d($dv['total']) . '</td></tr>';
-            }
-            $html .= '</tbody></table>';
-        } else {
-            $html .= '<div class="subtitle" style="text-align:left">Sin devoluciones.</div>';
-        }
-
-        $egresos = $db->select(
-            "SELECT e.valor, e.metodo_pago, e.pagado_a, e.created_at
-             FROM vb_egresos e
-             WHERE e.id_turno = :turno
-             ORDER BY e.id_egreso ASC",
-            ['turno' => $idTurno]
-        );
-        $html .= '<div class="section" style="margin-top:4px">Egresos</div>';
-        if ($egresos) {
-            $html .= '<table><thead><tr><th>Hora</th><th>Detalle</th><th class="right">Valor</th></tr></thead><tbody>';
-            foreach ($egresos as $eg) {
-                $html .= '<tr><td>' . $e($hora($eg['created_at'])) . '</td>';
-                $html .= '<td>' . $e($eg['pagado_a']) . '<br><span style="font-size:7px">' . $e($eg['metodo_pago']) . '</span></td>';
-                $html .= '<td class="right">' . $d($eg['valor']) . '</td></tr>';
-            }
-            $html .= '</tbody></table>';
-        } else {
-            $html .= '<div class="subtitle" style="text-align:left">Sin egresos.</div>';
-        }
 
         return $html;
     }
@@ -701,8 +619,10 @@ class TurnoCajaController
     }
 
     /**
-     * Documento HTML completo (tipo factura) con el recibo contable del turno.
+     * Documento HTML completo (tipo factura) con el recibo de cierre del turno.
      * Se usa cuando el cajero cierra el turno y se abre en una pestaña nueva.
+     * El detalle transaccional (facturas, devoluciones, egresos) se consulta
+     * en el reporte de turnos.
      *
      * @param array<string, mixed> $turno
      * @param array<string, mixed> $resumen
@@ -840,67 +760,6 @@ class TurnoCajaController
         $html .= '<tr><td>Total ventas del turno</td><td>' . $d($resumen['ventas_total'] ?? 0) . '</td></tr>';
         $html .= '<tr><td>Cambio entregado</td><td>' . $d($resumen['cambio_total'] ?? 0) . '</td></tr>';
         $html .= '</tbody></table>';
-
-        $html .= '<div class="divider"></div>';
-        $html .= '<div class="section">Transacciones del turno</div>';
-        $db = \SIG\Core\Database::getInstance();
-        $facturas = $db->select(
-            "SELECT f.id_factura, f.codigo, f.total, f.tipo_pago, f.estado, f.hora, f.created_at,
-                    COALESCE(c.nombre, 'Consumidor final') AS cliente_nombre
-             FROM vb_facturas f
-             LEFT JOIN vb_clientes c ON c.id_cliente = f.id_cliente
-             WHERE f.id_turno = :turno
-             ORDER BY f.id_factura ASC",
-            ['turno' => $idTurno]
-        );
-        $html .= '<div class="section" style="margin-top:2px">Ventas / facturas</div>';
-        if ($facturas) {
-            $html .= '<table><thead><tr><th>Hora</th><th>Factura</th><th class="right">Total</th></tr></thead><tbody>';
-            foreach ($facturas as $f) {
-                $estado = $f['estado'] === 'ANULADA' ? ' (ANULADA)' : '';
-                $hora = $f['hora'] ?? $f['created_at'] ?? '';
-                $html .= '<tr><td>' . $e($hora) . '</td><td>' . $e($f['codigo']) . $estado . '<br><span style="font-size:8px">' . $e($f['cliente_nombre']) . ' · ' . $e($f['tipo_pago']) . '</span></td><td class="right">' . $d($f['total']) . '</td></tr>';
-            }
-            $html .= '</tbody></table>';
-        } else {
-            $html .= '<div class="note">Sin facturas registradas.</div>';
-        }
-
-        $devoluciones = $db->select(
-            "SELECT d.id_devolucion, d.codigo, d.total, d.tipo_pago, d.created_at
-             FROM vb_devoluciones d
-             WHERE d.id_turno = :turno
-             ORDER BY d.id_devolucion ASC",
-            ['turno' => $idTurno]
-        );
-        $html .= '<div class="section">Devoluciones</div>';
-        if ($devoluciones) {
-            $html .= '<table><thead><tr><th>Hora</th><th>Código</th><th class="right">Total</th></tr></thead><tbody>';
-            foreach ($devoluciones as $dv) {
-                $html .= '<tr><td>' . $e($fechaHora($dv['created_at'])) . '</td><td>' . $e($dv['codigo']) . '<br><span style="font-size:8px">' . $e($dv['tipo_pago']) . '</span></td><td class="right">' . $d($dv['total']) . '</td></tr>';
-            }
-            $html .= '</tbody></table>';
-        } else {
-            $html .= '<div class="note">Sin devoluciones.</div>';
-        }
-
-        $egresos = $db->select(
-            "SELECT e.valor, e.metodo_pago, e.pagado_a, e.created_at
-             FROM vb_egresos e
-             WHERE e.id_turno = :turno
-             ORDER BY e.id_egreso ASC",
-            ['turno' => $idTurno]
-        );
-        $html .= '<div class="section">Egresos</div>';
-        if ($egresos) {
-            $html .= '<table><thead><tr><th>Hora</th><th>Detalle</th><th class="right">Valor</th></tr></thead><tbody>';
-            foreach ($egresos as $eg) {
-                $html .= '<tr><td>' . $e($fechaHora($eg['created_at'])) . '</td><td>' . $e($eg['pagado_a']) . '<br><span style="font-size:8px">' . $e($eg['metodo_pago']) . '</span></td><td class="right">' . $d($eg['valor']) . '</td></tr>';
-            }
-            $html .= '</tbody></table>';
-        } else {
-            $html .= '<div class="note">Sin egresos.</div>';
-        }
 
         $html .= '<div class="sign"><div class="line"></div>Firma del cajero<br>' . $e($turno['cajero_nombre'] ?? '') . '</div>';
         $html .= '<div class="foot">' . $e($empresaNombre) . ($empresaNit !== '' ? ' · NIT: ' . $e($empresaNit) : '') . '<br>Recibo generado el ' . date('d/m/Y H:i') . '</div>';
