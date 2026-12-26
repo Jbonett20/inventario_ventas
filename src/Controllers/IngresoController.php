@@ -64,7 +64,10 @@ class IngresoController
                 }
             }
             $resultado = $this->model->crearAjusteInventario($data, (int)$this->session->getUserId());
-            Response::success($resultado, 'Ajuste de inventario registrado correctamente. El precio del producto no fue modificado.');
+            $mensaje = ($resultado['operacion'] ?? 'SUMA') === 'RESTA'
+                ? 'Se restaron ' . $resultado['unidades'] . ' unidades del inventario. El precio del producto no fue modificado.'
+                : 'Ajuste de inventario registrado correctamente. El precio del producto no fue modificado.';
+            Response::success($resultado, $mensaje);
         } catch (\InvalidArgumentException $e) {
             Response::error($e->getMessage(), 422);
         } catch (\RuntimeException $e) {

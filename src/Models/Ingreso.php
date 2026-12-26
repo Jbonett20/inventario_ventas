@@ -669,8 +669,8 @@ class Ingreso
     }
 
     /**
-     * Ajuste de inventario por el administrador: suma stock y registra el ingreso
-     * sin recalcular el costo ni el precio de venta del producto.
+     * Ajuste de inventario por el administrador: suma o resta stock y registra el
+     * movimiento sin recalcular el costo ni el precio de venta del producto.
      *
      * @param array<string, mixed> $data
      * @return array<string, mixed>
@@ -681,6 +681,7 @@ class Ingreso
         $cantUnd = (int)($data['cantidad_unidad'] ?? 0);
         $cantFrac = (int)($data['cantidad_fraccion'] ?? 0);
         $tipoCant = strtoupper(trim((string)($data['tipo_cantidad'] ?? 'UNIDAD')));
+        $operacion = strtoupper(trim((string)($data['operacion'] ?? 'SUMA')));
         $observacion = trim((string)($data['observacion'] ?? ''));
 
         if ($idProducto <= 0) {
@@ -688,6 +689,9 @@ class Ingreso
         }
         if ($cantUnd < 0 || $cantFrac < 0 || ($cantUnd + $cantFrac) <= 0) {
             throw new \InvalidArgumentException('Ingresa una cantidad mayor que cero.');
+        }
+        if (!in_array($operacion, ['SUMA', 'RESTA'], true)) {
+            throw new \InvalidArgumentException('La operación del ajuste no es válida.');
         }
         if ($observacion === '') {
             throw new \InvalidArgumentException('La observación es obligatoria para este ajuste de inventario.');
@@ -750,28 +754,55 @@ class Ingreso
 
         $this->asegurarInventario($idProducto);
         $stockAntes = (int)($prod['stock_unidad'] ?? 0);
-        $textoObservacion = 'Ajuste de inventario general: ' . $observacion . ' | ' . $detalleCantidad;
+        $esResta = $operacion === 'RESTA';
+        if ($esResta && $unidades > $stockAntes) {
+            throw new \RuntimeException('No puedes restar ' . $unidades . ' und: el stock actual es ' . $stockAntes . ' und.');
+        }
+        $stockNuevo = $esResta ? $stockAntes - $unidades : $stockAntes + $unidades;
+        $textoObservacion = 'Ajuste de inventario general: ' . $observacion . ' | ' . ($esResta ? 'Resta de ' : 'Suma de ') . $detalleCantidad;
         $fecha = trim((string)($data['fecha'] ?? date('Y-m-d')));
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $fecha)) {
             $fecha = date('Y-m-d');
         }
 
+        $idIngreso = null;
         $this->db->beginTransaction();
         try {
-            $idIngreso = $this->db->insert(
-                "INSERT INTO vb_ingresos (id_producto, cantidad_unidad, cantidad_fraccion, valor_compra, tipo,
-                                          id_factura_compra, lote_id, observacion, id_usuario, fecha)
-                 VALUES (:prod, :und, :frac, :vcompra, 'MANUAL', NULL, NULL, :obs, :uid, :fecha)",
-                [
-                    'prod' => $idProducto,
-                    'und' => $unidades,
-                    'frac' => 0,
-                    'vcompra' => $prod['valor_compra'] ?? 0,
-                    'obs' => $textoObservacion,
-                    'uid' => $idUsuario,
-                    'fecha' => $fecha,
-                ]
-            );
+            if ($esResta) {
+                // Una resta no es una compra: solo baja el stock y deja el movimiento.
+                $this->db->executeAffected(
+                    "UPDATE vb_inventario SET unidad = :u WHERE id_producto = :p",
+                    ['u' => $stockNuevo, 'p' => $idProducto]
+                );
+                $this->db->insert(
+                    "INSERT INTO vb_movimientos_inventario
+                        (id_producto, tipo, unidad, fraccion, unidad_resultante, fraccion_resultante,
+                         observacion, id_usuario, created_at)
+                     VALUES (:p, 'AJUSTE', :u, 0, :ur, 0, :obs, :uid, NOW())",
+                    [
+                        'p' => $idProducto,
+                        'u' => -$unidades,
+                        'ur' => $stockNuevo,
+                        'obs' => $textoObservacion,
+                        'uid' => $idUsuario,
+                    ]
+                );
+            } else {
+                $idIngreso = $this->db->insert(
+                    "INSERT INTO vb_ingresos (id_producto, cantidad_unidad, cantidad_fraccion, valor_compra, tipo,
+                                              id_factura_compra, lote_id, observacion, id_usuario, fecha)
+                     VALUES (:prod, :und, :frac, :vcompra, 'MANUAL', NULL, NULL, :obs, :uid, :fecha)",
+                    [
+                        'prod' => $idProducto,
+                        'und' => $unidades,
+                        'frac' => 0,
+                        'vcompra' => $prod['valor_compra'] ?? 0,
+                        'obs' => $textoObservacion,
+                        'uid' => $idUsuario,
+                        'fecha' => $fecha,
+                    ]
+                );
+            }
             $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->getConnection()->inTransaction()) {
@@ -783,9 +814,10 @@ class Ingreso
         return [
             'id_ingreso' => $idIngreso,
             'id_producto' => $idProducto,
+            'operacion' => $operacion,
             'unidades' => $unidades,
             'stock_anterior' => $stockAntes,
-            'stock_nuevo' => $stockAntes + $unidades,
+            'stock_nuevo' => $stockNuevo,
             'observacion' => $textoObservacion,
             'detalle_cantidad' => $detalleCantidad,
             'precio_compra' => (float)($prod['valor_compra'] ?? 0),

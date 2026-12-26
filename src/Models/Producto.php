@@ -42,11 +42,13 @@ class Producto
         }
 
         $sql = "SELECT p.*, prov.nombre AS proveedor_nombre, 
-                       cat.nombre AS categoria_nombre, i.iva AS iva_valor
+                       cat.nombre AS categoria_nombre, i.iva AS iva_valor,
+                       COALESCE(inv.unidad, 0) AS stock_unidad, COALESCE(inv.fraccion, 0) AS stock_fraccion
                 FROM vb_productos p
                 LEFT JOIN vb_proveedores prov ON p.id_proveedor = prov.id_proveedor
                 LEFT JOIN vb_categorias cat ON p.id_categoria = cat.id_categoria
                 LEFT JOIN vb_ivas i ON p.id_iva = i.id_iva
+                LEFT JOIN vb_inventario inv ON p.id_producto = inv.id_producto
                 {$where}
                 ORDER BY p.descripcion ASC
                 LIMIT :limit OFFSET :offset";
@@ -192,6 +194,7 @@ class Producto
     {
         $sql = "SELECT p.*, prov.nombre AS proveedor_nombre,
                        cat.nombre AS categoria_nombre, i.iva AS iva_valor,
+                       COALESCE(inv.unidad, 0) AS stock_unidad, COALESCE(inv.fraccion, 0) AS stock_fraccion,
                        (SELECT MIN(l.fecha_vencimiento) FROM vb_lotes l
                          WHERE l.id_producto = p.id_producto AND l.cantidad > 0) AS proxima_caducidad,
                        (SELECT COALESCE(SUM(l.cantidad), 0) FROM vb_lotes l
@@ -200,6 +203,7 @@ class Producto
                 LEFT JOIN vb_proveedores prov ON p.id_proveedor = prov.id_proveedor
                 LEFT JOIN vb_categorias cat ON p.id_categoria = cat.id_categoria
                 LEFT JOIN vb_ivas i ON p.id_iva = i.id_iva
+                LEFT JOIN vb_inventario inv ON p.id_producto = inv.id_producto
                 WHERE p.id_producto = :id";
 
         return $this->db->fetchOne($sql, ['id' => $id]);

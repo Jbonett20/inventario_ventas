@@ -309,22 +309,22 @@ class TurnoCajaController
 
         $html = '<!doctype html><html><head><meta charset="utf-8"><style>
             @page{size:80mm 297mm;margin:0}
-            body{font-family:"Courier New",monospace;font-size:9px;color:#000;margin:0;padding:0;width:74mm}
+            body{font-family:"Courier New",monospace;font-size:16px;color:#000;margin:0;padding:0;width:74mm}
             .center{text-align:center}
             .header{border-bottom:1px dashed #000;padding-bottom:5px;margin-bottom:5px}
-            .header h1{font-size:12px;margin:0;text-transform:uppercase}
-            .header p{margin:1px 0;font-size:8px}
-            .title{font-size:11px;font-weight:bold;margin:4px 0 1px;text-align:center}
-            .subtitle{font-size:8px;text-align:center;margin:0 0 5px}
+            .header h1{font-size:16px;margin:0;text-transform:uppercase}
+            .header p{margin:1px 0;font-size:15px}
+            .title{font-size:16px;font-weight:bold;margin:4px 0 1px;text-align:center}
+            .subtitle{font-size:15px;text-align:center;margin:0 0 5px}
             .divider{border-bottom:1px dashed #000;margin:4px 0}
             table{width:100%;border-collapse:collapse}
-            td,th{padding:1px 0;font-size:9px}
-            th{text-align:left;border-bottom:1px solid #000;font-size:8px}
-            .right{text-align:right}
-            .total td{font-weight:bold;font-size:10px;border-top:1px solid #000;padding-top:2px}
-            .section{font-weight:bold;font-size:9px;margin:5px 0 2px;text-transform:uppercase}
-            .footer{text-align:center;font-size:7px;margin-top:8px;padding-top:4px;border-top:1px dashed #000}
-            .firma{margin-top:18px;text-align:center;font-size:8px}
+            td,th{padding:1px 0;font-size:16px}
+            th{text-align:left;border-bottom:1px solid #000;font-size:15px}
+            .right{text-align:right;padding-right:6mm}
+            .total td{font-weight:bold;font-size:19px;border-top:1px solid #000;padding-top:2px}
+            .section{font-weight:bold;font-size:16px;margin:5px 0 2px;text-transform:uppercase}
+            .footer{text-align:center;font-size:13px;margin-top:8px;padding-top:4px;border-top:1px dashed #000}
+            .firma{margin-top:18px;text-align:center;font-size:15px}
             .firma .linea{border-top:1px solid #000;width:80%;margin:0 auto 2px}
         </style></head><body>';
 
@@ -366,7 +366,7 @@ class TurnoCajaController
         $html .= '<div class="section">Movimientos por método de pago</div>';
         $html .= '<table><thead><tr><th>Método</th><th class="right">Ventas</th><th class="right">Devol.</th><th class="right">Egresos</th></tr></thead><tbody>';
         foreach ($metodos as $metodo) {
-            $html .= '<tr><td>' . $e($metodo) . '</td>';
+            $html .= '<tr><td>' . $e(mb_substr($metodo, 0, 5, 'UTF-8')) . '</td>';
             $html .= '<td class="right">' . $d($resumen['ventas_por_metodo'][$metodo] ?? 0) . '</td>';
             $html .= '<td class="right">' . $d($resumen['devoluciones_por_metodo'][$metodo] ?? 0) . '</td>';
             $html .= '<td class="right">' . $d($resumen['egresos_por_metodo'][$metodo] ?? 0) . '</td></tr>';
@@ -679,27 +679,27 @@ class TurnoCajaController
         $html .= '<style>
             *{box-sizing:border-box}
             body{font-family:"Courier New",Courier,monospace;background:#eef1f5;color:#111;margin:0;padding:18px 8px}
-            .ticket{width:80mm;max-width:100%;margin:0 auto;background:#fff;border:1px solid #cfd5dd;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:12px 10px}
+            .ticket{width:80mm;max-width:100%;margin:0 auto;background:#fff;border:1px solid #cfd5dd;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:12px 16px 12px 10px}
             .center{text-align:center}
             .right{text-align:right}
             .head{border-bottom:1px dashed #111;padding-bottom:8px;margin-bottom:8px;text-align:center}
-            .head h1{font-size:14px;margin:0 0 3px;text-transform:uppercase;letter-spacing:.5px}
-            .head p{margin:1px 0;font-size:10px}
-            .title{font-size:12px;font-weight:bold;text-align:center;margin:8px 0 2px}
-            .subtitle{font-size:10px;text-align:center;margin:0 0 8px}
+            .head h1{font-size:16px;margin:0 0 3px;text-transform:uppercase;letter-spacing:.5px}
+            .head p{margin:1px 0;font-size:15px}
+            .title{font-size:16px;font-weight:bold;text-align:center;margin:8px 0 2px}
+            .subtitle{font-size:15px;text-align:center;margin:0 0 8px}
             .divider{border-bottom:1px dashed #111;margin:8px 0}
-            .section{font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:.5px;margin:8px 0 4px}
+            .section{font-size:16px;font-weight:bold;text-transform:uppercase;letter-spacing:.5px;margin:8px 0 4px}
             table{width:100%;border-collapse:collapse}
-            td,th{font-size:10px;padding:2px 0;vertical-align:top}
-            th{text-align:left;border-bottom:1px solid #111;font-size:9px;text-transform:uppercase}
+            td,th{font-size:16px;padding:2px 0;vertical-align:top}
+            th{text-align:left;border-bottom:1px solid #111;font-size:15px;text-transform:uppercase}
             .kv td:first-child{color:#333}
             .kv td:last-child{text-align:right;font-weight:bold}
             .total td{font-weight:bold;border-top:1px solid #111;padding-top:4px}
             .ok{color:#166534}.bad{color:#b91c1c}.warn{color:#92400e}
-            .note{font-size:9px;color:#555;margin-top:4px}
-            .sign{margin-top:24px;text-align:center;font-size:10px}
+            .note{font-size:13px;color:#555;margin-top:4px}
+            .sign{margin-top:24px;text-align:center;font-size:15px}
             .sign .line{border-top:1px solid #111;width:80%;margin:0 auto 3px}
-            .foot{text-align:center;font-size:9px;color:#555;margin-top:10px;padding-top:6px;border-top:1px dashed #111}
+            .foot{text-align:center;font-size:13px;color:#555;margin-top:10px;padding-top:6px;border-top:1px dashed #111}
             @media print{body{background:#fff;padding:0}.ticket{border:0;box-shadow:none;width:80mm;max-width:none}}
         </style></head><body><div class="ticket">';
         $html .= '<div class="head"><h1>' . $e($empresaNombre) . '</h1>';
@@ -746,7 +746,7 @@ class TurnoCajaController
         $html .= '<div class="section">Movimientos por método de pago</div>';
         $html .= '<table><thead><tr><th>Método</th><th class="right">Ventas</th><th class="right">Devol.</th><th class="right">Egresos</th></tr></thead><tbody>';
         foreach ($metodos as $metodo) {
-            $html .= '<tr><td>' . $e($metodo) . '</td><td class="right">' . $d($resumen['ventas_por_metodo'][$metodo] ?? 0) . '</td><td class="right">' . $d($resumen['devoluciones_por_metodo'][$metodo] ?? 0) . '</td><td class="right">' . $d($resumen['egresos_por_metodo'][$metodo] ?? 0) . '</td></tr>';
+            $html .= '<tr><td>' . $e(mb_substr($metodo, 0, 5, 'UTF-8')) . '</td><td class="right">' . $d($resumen['ventas_por_metodo'][$metodo] ?? 0) . '</td><td class="right">' . $d($resumen['devoluciones_por_metodo'][$metodo] ?? 0) . '</td><td class="right">' . $d($resumen['egresos_por_metodo'][$metodo] ?? 0) . '</td></tr>';
         }
         if (!$metodos) {
             $html .= '<tr><td colspan="4" class="center">Sin movimientos</td></tr>';
