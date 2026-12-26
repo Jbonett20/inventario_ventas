@@ -707,6 +707,13 @@
                             </div>
                         </div>
                         <div class="col-12">
+                            <label class="form-label fw-semibold">Operación</label>
+                            <div class="d-flex flex-wrap gap-2" id="ei_operacion">
+                                <button type="button" class="btn btn-sm rounded-pill btn-success" data-op="SUMA" onclick="cambiarOperacionEdicion('SUMA')"><i class="fas fa-plus me-1"></i>Sumar al inventario</button>
+                                <button type="button" class="btn btn-sm rounded-pill btn-outline-danger" data-op="RESTA" onclick="cambiarOperacionEdicion('RESTA')"><i class="fas fa-minus me-1"></i>Restar del inventario</button>
+                            </div>
+                        </div>
+                        <div class="col-12">
                             <label class="form-label fw-semibold">Tipo de empaque disponible</label>
                             <div class="d-flex flex-wrap gap-2" id="ei_tipos"></div>
                             <small class="text-muted d-block mt-1" id="ei_tipo_ayuda"></small>
@@ -848,6 +855,21 @@ function cargarInv(page, s) {
 // ============================================================
 var eiProducto = null;
 var eiTipo = 'UNIDAD';
+var eiOperacion = 'SUMA';
+
+function cambiarOperacionEdicion(op) {
+    eiOperacion = op === 'RESTA' ? 'RESTA' : 'SUMA';
+    $('#ei_operacion button').each(function() {
+        var esResta = $(this).data('op') === 'RESTA';
+        var activo = $(this).data('op') === eiOperacion;
+        $(this)
+            .toggleClass('btn-success', !esResta && activo)
+            .toggleClass('btn-outline-success', !esResta && !activo)
+            .toggleClass('btn-danger', esResta && activo)
+            .toggleClass('btn-outline-danger', esResta && !activo);
+    });
+    actualizarCamposEdicion();
+}
 
 function abrirEdicionInventario(id) {
     if (!window.PUEDE_EDITAR_INV) return;
@@ -864,6 +886,8 @@ function abrirEdicionInventario(id) {
         $('#ei_observacion').val('');
         $('#ei_cantidad').val(0);
         $('#ei_sueltas').val(0);
+        eiOperacion = 'SUMA';
+        cambiarOperacionEdicion('SUMA');
         renderTiposEdicion(p);
         $('#modalEditarInventario').modal('show');
     });
@@ -906,9 +930,10 @@ function actualizarCamposEdicion() {
     $('#ei_cant_label').text(eiTipo === 'CAJA' ? 'Cantidad de cajas' : (eiTipo === 'INTERMEDIO' ? 'Cantidad de ' + nombreInter + '(es)' : 'Cantidad de unidades'));
     $('#ei_sueltas_wrap').toggleClass('d-none', !muestraSueltas);
     $('#ei_sueltas_label').text(eiTipo === 'CAJA' ? 'Unidades sueltas (opcional)' : 'Unidades mínimas sueltas (opcional)');
-    var ayuda = 'Se sumará al inventario en unidades internas.';
-    if (eiTipo === 'CAJA') ayuda = '1 caja = ' + porCaja + ' unidades internas.';
-    if (eiTipo === 'INTERMEDIO') ayuda = '1 ' + nombreInter + ' = ' + porIntermedio + ' unidades mínimas.';
+    var verbo = eiOperacion === 'RESTA' ? 'Se restará del inventario' : 'Se sumará al inventario';
+    var ayuda = verbo + ' en unidades internas.';
+    if (eiTipo === 'CAJA') ayuda = '1 caja = ' + porCaja + ' unidades internas. ' + verbo + '.';
+    if (eiTipo === 'INTERMEDIO') ayuda = '1 ' + nombreInter + ' = ' + porIntermedio + ' unidades mínimas. ' + verbo + '.';
     $('#ei_tipo_ayuda').text(ayuda);
     actualizarConversionEdicion();
 }
@@ -929,7 +954,13 @@ function actualizarConversionEdicion() {
     if (eiTipo === 'CAJA') detalle = cant + ' caja(s) × ' + porCaja + ' und' + (sueltas > 0 ? ' + ' + sueltas + ' sueltas' : '');
     else if (eiTipo === 'INTERMEDIO') detalle = cant + ' ' + nombreInter + '(es) × ' + porIntermedio + ' und' + (sueltas > 0 ? ' + ' + sueltas + ' sueltas' : '');
     else detalle = cant + ' unidad(es)';
-    $('#ei_conversion').html('<i class="fas fa-calculator me-1"></i>Entrarán <strong>' + total + ' unidad(es) interna(s)</strong>' + (detalle ? ' · ' + escHtml(detalle) : '') + '<br><span class="text-muted">El precio de compra y venta actual se conserva sin cambios.</span>');
+    var esResta = eiOperacion === 'RESTA';
+    var stockActual = parseInt((eiProducto || {}).stock_unidad, 10) || parseInt((eiProducto || {}).unidad, 10) || 0;
+    var aviso = '';
+    if (esResta && total > stockActual) {
+        aviso = '<br><span class="text-danger fw-semibold"><i class="fas fa-exclamation-triangle me-1"></i>No hay stock suficiente: solo hay ' + stockActual + ' unidad(es).</span>';
+    }
+    $('#ei_conversion').html('<i class="fas fa-calculator me-1"></i>' + (esResta ? 'Se restarán' : 'Entrarán') + ' <strong>' + total + ' unidad(es) interna(s)</strong>' + (detalle ? ' · ' + escHtml(detalle) : '') + aviso + '<br><span class="text-muted">El precio de compra y venta actual se conserva sin cambios.</span>');
 }
 
 $(document).on('keyup change input', '#ei_cantidad, #ei_sueltas', actualizarConversionEdicion);
@@ -941,6 +972,7 @@ $('#formEditarInventario').on('submit', function(e) {
     if ($btn.prop('disabled')) return;
     var data = {
         id_producto: parseInt($('#ei_id').val(), 10) || 0,
+        operacion: eiOperacion,
         tipo_cantidad: eiTipo,
         cantidad_unidad: parseInt($('#ei_cantidad').val(), 10) || 0,
         cantidad_fraccion: eiTipo === 'UNIDAD' ? 0 : (parseInt($('#ei_sueltas').val(), 10) || 0),
@@ -949,6 +981,19 @@ $('#formEditarInventario').on('submit', function(e) {
     if (!data.id_producto) { PNotify.error({ text: 'Producto no válido.' }); return; }
     if (data.cantidad_unidad <= 0 && data.cantidad_fraccion <= 0) { PNotify.error({ text: 'Ingresa una cantidad mayor que cero.' }); return; }
     if (!data.observacion) { PNotify.error({ text: 'La observación es obligatoria para este ajuste.' }); return; }
+    if (data.operacion === 'RESTA') {
+        var p = eiProducto || {};
+        var porCaja = parseInt(p.unidad_cerrada, 10) || 1;
+        var porIntermedio = parseInt(p.unidades_por_intermedio, 10) || 1;
+        var totalResta = data.cantidad_unidad;
+        if (data.tipo_cantidad === 'CAJA') totalResta = data.cantidad_unidad * porCaja + data.cantidad_fraccion;
+        else if (data.tipo_cantidad === 'INTERMEDIO') totalResta = data.cantidad_unidad * porIntermedio + data.cantidad_fraccion;
+        var stockActual = parseInt(p.stock_unidad, 10) || parseInt(p.unidad, 10) || 0;
+        if (totalResta > stockActual) {
+            PNotify.error({ text: 'No puedes restar ' + totalResta + ' unidad(es): el stock actual es ' + stockActual + ' unidad(es).' });
+            return;
+        }
+    }
     $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2"></span>Guardando...');
     $.ajax({
         url: BASE_URL + '/inventario/ajuste-inventario',

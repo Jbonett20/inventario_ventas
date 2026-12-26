@@ -91,6 +91,7 @@
                         <th>Tipo Venta</th>
                         <th>Equivalencia</th>
                         <th>P. Und Interna</th>
+                        <th>Stock</th>
                         <th>Stock Mín</th>
                         <th>Caducidad</th>
                         <th>Estado</th>
@@ -99,7 +100,7 @@
                 </thead>
                 <tbody id="tbodyProductos">
                     <tr>
-                        <td colspan="13" class="text-center text-muted py-5">
+                        <td colspan="15" class="text-center text-muted py-5">
                             <i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>
                             Cargando productos...
                         </td>
@@ -941,7 +942,7 @@ function cargarProductos(page, search) {
         + '&estado=' + encodeURIComponent(estado)
         + '&_=' + Date.now(); // evita respuestas cacheadas
 
-    $('#tbodyProductos').html('<tr><td colspan="13" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>');
+    $('#tbodyProductos').html('<tr><td colspan="15" class="text-center py-5"><i class="fas fa-spinner fa-spin fa-2x d-block mb-3"></i>Cargando...</td></tr>');
 
     $.getJSON(url, function(res) {
         if (!res.success) return;
@@ -950,7 +951,7 @@ function cargarProductos(page, search) {
         var html = '';
 
         if (d.data.length === 0) {
-            html = '<tr><td colspan="13" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x d-block mb-2"></i>No hay productos</td></tr>';
+            html = '<tr><td colspan="15" class="text-center text-muted py-5"><i class="fas fa-inbox fa-2x d-block mb-2"></i>No hay productos</td></tr>';
         } else {
             $.each(d.data, function(i, p) {
                 var rentClass = 'text-success';
@@ -976,6 +977,7 @@ function cargarProductos(page, search) {
                     '<td>' + getTipoVentaLabel(p.tipo_venta || 'UNIDAD') + '</td>' +
                     '<td>' + equivalenciaProducto(p) + '</td>' +
                     '<td>' + (parseFloat(p.valor_unidad || 0) > 0 ? '$' + formatoNumero(p.valor_unidad) : '-') + '</td>' +
+                    '<td>' + stockProducto(p) + '</td>' +
                     '<td>' + (p.stock_minimo || 1) + '</td>' +
                     '<td>' + badgeCaducidadProducto(p) + '</td>' +
                     '<td>' + badgeEstadoProducto(p) + '</td>' +
@@ -1039,6 +1041,41 @@ function badgeEstadoProducto(p) {
         return '<span class="badge bg-success">Activo</span>';
     }
     return '<span class="badge bg-danger">Inactivo</span>';
+}
+
+function stockProducto(p) {
+    var stock = parseInt(p.stock_unidad, 10) || 0;
+    var tipo = p.tipo_venta || 'UNIDAD';
+    if (tipo === 'FRACCION_DECIMAL') {
+        var cant = parseFloat(p.cantidad_por_unidad || 1) || 1;
+        var medida = p.unidad_medida || 'und';
+        var total = stock * cant;
+        return '<strong>' + (Math.round(total * 100) / 100) + '</strong> <small class="text-muted">' + escHtml(medida) + '</small>';
+    }
+    var porCaja = parseInt(p.unidad_cerrada || 1, 10) || 1;
+    var intermedios = parseInt(p.unidades_intermedias || 0, 10) || 0;
+    if (intermedios > 0) {
+        var porIntermedio = parseInt(p.unidades_por_intermedio || 1, 10) || 1;
+        var nombre = (p.nombre_intermedio || 'nivel').trim() || 'nivel';
+        var cajas = Math.floor(stock / porCaja);
+        var resto = stock % porCaja;
+        var niveles = Math.floor(resto / porIntermedio);
+        var sueltas = resto % porIntermedio;
+        var partes = [];
+        if (cajas > 0) partes.push(cajas + ' caja' + (cajas === 1 ? '' : 's'));
+        if (niveles > 0) partes.push(niveles + ' ' + escHtml(nombre) + (niveles === 1 ? '' : 's'));
+        if (sueltas > 0 || partes.length === 0) partes.push(sueltas + ' und');
+        return '<strong>' + partes.join(' + ') + '</strong>' + (stock > 0 ? '<br><small class="text-muted">' + stock + ' und</small>' : '');
+    }
+    if (porCaja > 1) {
+        var cajas2 = Math.floor(stock / porCaja);
+        var sueltas2 = stock % porCaja;
+        var partes2 = [];
+        if (cajas2 > 0) partes2.push(cajas2 + ' caja' + (cajas2 === 1 ? '' : 's'));
+        if (sueltas2 > 0 || partes2.length === 0) partes2.push(sueltas2 + ' und');
+        return '<strong>' + partes2.join(' + ') + '</strong>' + (stock > 0 ? '<br><small class="text-muted">' + stock + ' und</small>' : '');
+    }
+    return '<strong>' + stock + '</strong> <small class="text-muted">und</small>';
 }
 
 function equivalenciaProducto(p) {
