@@ -21,6 +21,9 @@ SET time_zone = "+00:00";
 -- Base de datos: `inventario_ventas`
 --
 
+CREATE DATABASE IF NOT EXISTS `inventario_ventas` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE `inventario_ventas`;
+
 -- --------------------------------------------------------
 
 --
@@ -151,6 +154,7 @@ CREATE TABLE `vb_turnos_config` (
   `hora_fin` time NOT NULL,
   `base_diaria` decimal(14,2) NOT NULL DEFAULT 0.00,
   `dias_semana` varchar(20) NOT NULL DEFAULT '1,2,3,4,5,6,7' COMMENT '1=Lunes ... 7=Domingo',
+  `fecha_programada` date DEFAULT NULL,
   `activo` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),

@@ -233,7 +233,13 @@ class Factura
         $this->db->beginTransaction();
 
         try {
-            $idTurno = (new TurnoCaja())->bloquearTurnoAbierto($idVendedor);
+            // El administrador puede facturar sin turno abierto; si tiene uno, se le aplican sus reglas.
+            $usuarioFactura = $this->db->fetchOne(
+                "SELECT tipo FROM vb_usuarios WHERE id_usuario = :id",
+                ['id' => $idVendedor]
+            );
+            $esAdmin = $usuarioFactura !== null && (int)$usuarioFactura['tipo'] === 0;
+            $idTurno = (new TurnoCaja())->bloquearTurnoAbierto($idVendedor, $esAdmin);
             if ($idTurno === null) {
                 throw new \RuntimeException('Debes abrir un turno de caja antes de registrar ventas.');
             }
@@ -472,7 +478,7 @@ class Factura
                     'cli'   => (int)($data['id_cliente'] ?? 0),
                     'vend'  => $idVendedor,
                     'vendreg' => !empty($data['id_vendedor_registrado']) ? (int)$data['id_vendedor_registrado'] : null,
-                    'turno' => $idTurno,
+                    'turno' => $idTurno > 0 ? $idTurno : null,
                     'fecha' => date('Y-m-d'),
                     'hora'  => date('H:i:s'),
                     'tipo'  => $tipo,
@@ -595,7 +601,7 @@ class Factura
                         'monto'  => $p['monto'],
                         'ref'    => $p['referencia'],
                         'uid'    => $idVendedor,
-                        'turno'  => $idTurno,
+                        'turno'  => $idTurno > 0 ? $idTurno : null,
                     ]
                 );
             }

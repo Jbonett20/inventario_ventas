@@ -27,7 +27,7 @@
                     </div>
                     <div class="flex-grow-1 ms-3">
                         <h6 class="text-muted mb-1">Ventas Hoy</h6>
-                        <h3 class="fw-bold mb-0" id="ventasHoy">$0</h3>
+                        <h3 class="fw-bold mb-0 text-truncate" id="ventasHoy" title="$0">$0</h3>
                     </div>
                 </div>
             </div>
@@ -44,7 +44,7 @@
                     </div>
                     <div class="flex-grow-1 ms-3">
                         <h6 class="text-muted mb-1">Productos</h6>
-                        <h3 class="fw-bold mb-0" id="totalProductos">0</h3>
+                        <h3 class="fw-bold mb-0 text-truncate" id="totalProductos" title="0">0</h3>
                     </div>
                 </div>
             </div>
@@ -61,7 +61,7 @@
                     </div>
                     <div class="flex-grow-1 ms-3">
                         <h6 class="text-muted mb-1">Clientes</h6>
-                        <h3 class="fw-bold mb-0" id="totalClientes">0</h3>
+                        <h3 class="fw-bold mb-0 text-truncate" id="totalClientes" title="0">0</h3>
                     </div>
                 </div>
             </div>
@@ -78,7 +78,7 @@
                     </div>
                     <div class="flex-grow-1 ms-3">
                         <h6 class="text-muted mb-1">Capital Total</h6>
-                        <h3 class="fw-bold mb-0" id="capitalTotal">$0</h3>
+                        <h3 class="fw-bold mb-0 text-truncate" id="capitalTotal" title="$0">$0</h3>
                     </div>
                 </div>
             </div>
@@ -213,10 +213,10 @@ $(function() {
         success: function(response) {
             if (response.success && response.data) {
                 var d = response.data;
-                $('#ventasHoy').text('$' + (d.ventas_hoy || 0).toLocaleString());
-                $('#totalProductos').text(d.total_productos || 0);
-                $('#totalClientes').text(d.total_clientes || 0);
-                $('#capitalTotal').text('$' + (d.capital_total || 0).toLocaleString());
+                $('#ventasHoy').text(formatoCompactoDash(d.ventas_hoy)).attr('title', '$' + formatoNumeroDash(d.ventas_hoy));
+                $('#totalProductos').text(d.total_productos || 0).attr('title', d.total_productos || 0);
+                $('#totalClientes').text(d.total_clientes || 0).attr('title', d.total_clientes || 0);
+                $('#capitalTotal').text(formatoCompactoDash(d.capital_total)).attr('title', '$' + formatoNumeroDash(d.capital_total));
             }
         }
     });
@@ -224,6 +224,15 @@ $(function() {
     // ===== ÚLTIMAS VENTAS =====
     function escHtmlDash(s) { if (!s) return ''; return $('<div>').text(s).html(); }
     function formatoNumeroDash(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
+    function formatoCompactoDash(n) {
+        var v = parseFloat(n) || 0;
+        var abs = Math.abs(v);
+        if (abs >= 1e12) return '$' + (v / 1e12).toLocaleString('es-CO', {maximumFractionDigits:2}) + ' B';
+        if (abs >= 1e9) return '$' + (v / 1e9).toLocaleString('es-CO', {maximumFractionDigits:2}) + ' mil M';
+        if (abs >= 1e6) return '$' + (v / 1e6).toLocaleString('es-CO', {maximumFractionDigits:2}) + ' M';
+        if (abs >= 1e5) return '$' + Math.round(v / 1e3).toLocaleString('es-CO') + ' mil';
+        return '$' + formatoNumeroDash(v);
+    }
 
     $.ajax({
         url: '<?= $basePath ?>/api/dashboard/ultimas-ventas',

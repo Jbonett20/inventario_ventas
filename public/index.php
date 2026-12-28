@@ -64,6 +64,12 @@ if (file_exists(__DIR__ . '/../.env')) {
 }
 
 // ============================================================
+// 3.1 REGISTRO GLOBAL DE ERRORES (var/logs/errores_*.log)
+// ============================================================
+
+\SIG\Core\ErrorLogger::register();
+
+// ============================================================
 // 4. INICIALIZAR COMPONENTES CORE
 // ============================================================
 
@@ -317,6 +323,9 @@ $router->post('/configuracion/usuarios/guardar', 'ConfiguracionController@guarda
 // ---- Exportación CSV/PDF ----
 $router->get('/exportar/csv', 'ExportController@csv', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:reportes.exportar']);
 $router->get('/exportar/pdf', 'ExportController@pdf', ['SIG\Middleware\AuthMiddleware', 'SIG\Middleware\RoleMiddleware:reportes.exportar']);
+
+// ---- Errores de JavaScript (navegador) ----
+$router->post('/api/logs/error', 'LogController@errorJs');
 
 // ---- API Dashboard ----
 $router->get('/api/dashboard/resumen','DashboardController@resumen', ['SIG\Middleware\AuthMiddleware']);

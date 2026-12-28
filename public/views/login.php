@@ -4,8 +4,37 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= \SIG\Core\View::esc($title ?? 'SIG') ?> - <?= \SIG\Core\View::esc($appName ?? 'Sistema') ?></title>
+    <link rel="icon" type="image/png" href="<?= $basePath ?>/assets/img/favicon.png">
+    <link rel="shortcut icon" type="image/png" href="<?= $basePath ?>/assets/img/favicon.png">
+    <link rel="apple-touch-icon" href="<?= $basePath ?>/assets/img/favicon.png">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+    (function () {
+        if (window.__sigErrorLogger) return;
+        window.__sigErrorLogger = true;
+        function enviar(datos) {
+            try {
+                var body = JSON.stringify(datos);
+                if (navigator.sendBeacon) {
+                    navigator.sendBeacon('<?= $basePath ?>/api/logs/error', new Blob([body], { type: 'application/json' }));
+                } else if (window.fetch) {
+                    fetch('<?= $basePath ?>/api/logs/error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true }).catch(function () {});
+                }
+            } catch (e) {}
+        }
+        window.addEventListener('error', function (e) {
+            if (e && e.target && e.target !== window && e.target.tagName) {
+                enviar({ tipo: 'recurso', mensaje: 'No se pudo cargar ' + e.target.tagName + ': ' + (e.target.src || e.target.href || ''), archivo: '', linea: 0, columna: 0, stack: '', url: location.href });
+                return;
+            }
+            enviar({ tipo: 'error', mensaje: (e && e.message) || 'Error desconocido', archivo: (e && e.filename) || '', linea: (e && e.lineno) || 0, columna: (e && e.colno) || 0, stack: (e && e.error && e.error.stack) || '', url: location.href });
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+            var r = e && e.reason;
+            enviar({ tipo: 'promesa', mensaje: (r && (r.message || r)) || 'Promesa rechazada', archivo: '', linea: 0, columna: 0, stack: (r && r.stack) || '', url: location.href });
+        });
+    })();
+    </script>    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         :root { --primary: #8e24aa; --primary-dark: #6a1b9a; --primary-light: #e1bee7; }
         * { margin:0; padding:0; box-sizing:border-box; }

@@ -88,7 +88,13 @@ class CierreInventario
             "SELECT COALESCE(SUM(inv.unidad), 0) AS total_unidad,
                     COALESCE(SUM(inv.fraccion), 0) AS total_fraccion,
                     COALESCE(SUM(p.valor_compra * inv.unidad), 0) AS capital_invertido,
-                    COALESCE(SUM(p.valor_venta * inv.unidad), 0) AS capital_total
+                    COALESCE(SUM(
+                        CASE WHEN p.fraccion > 0 AND p.unidad_cerrada > 1 AND COALESCE(p.valor_unidad, 0) > 0
+                            THEN FLOOR(inv.unidad / p.unidad_cerrada) * p.valor_venta
+                               + (inv.unidad % p.unidad_cerrada) * p.valor_unidad
+                            ELSE p.valor_venta * inv.unidad
+                        END
+                    ), 0) AS capital_total
              FROM vb_inventario inv
              JOIN vb_productos p ON inv.id_producto = p.id_producto
              WHERE p.activo = 1"

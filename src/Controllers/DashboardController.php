@@ -114,9 +114,16 @@ class DashboardController
         $totalClientes  = $this->db->fetchOne("SELECT COUNT(*) AS total FROM vb_clientes WHERE activo = 1");
 
         $capitalTotal = $this->db->fetchOne(
-            "SELECT COALESCE(SUM(p.valor_venta * inv.unidad), 0) AS total 
+            "SELECT COALESCE(SUM(
+                        CASE WHEN p.fraccion > 0 AND p.unidad_cerrada > 1 AND COALESCE(p.valor_unidad, 0) > 0
+                            THEN FLOOR(inv.unidad / p.unidad_cerrada) * p.valor_venta
+                               + (inv.unidad % p.unidad_cerrada) * p.valor_unidad
+                            ELSE p.valor_venta * inv.unidad
+                        END
+                    ), 0) AS total 
              FROM vb_inventario inv 
-             JOIN vb_productos p ON inv.id_producto = p.id_producto"
+             JOIN vb_productos p ON inv.id_producto = p.id_producto
+             WHERE p.activo = 1"
         );
 
         Response::success([

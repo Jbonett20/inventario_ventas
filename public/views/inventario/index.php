@@ -50,7 +50,7 @@
                     </div>
                     <div class="flex-grow-1 ms-3">
                         <h6 class="text-muted mb-1">Capital Invertido</h6>
-                        <h4 class="fw-bold mb-0" id="capInvertido">$0</h4>
+                        <h4 class="fw-bold mb-0 text-truncate" id="capInvertido" title="$0">$0</h4>
                     </div>
                 </div>
             </div>
@@ -67,7 +67,7 @@
                     </div>
                     <div class="flex-grow-1 ms-3">
                         <h6 class="text-muted mb-1">Capital Total</h6>
-                        <h4 class="fw-bold mb-0" id="capTotal">$0</h4>
+                        <h4 class="fw-bold mb-0 text-truncate" id="capTotal" title="$0">$0</h4>
                     </div>
                 </div>
             </div>
@@ -84,7 +84,7 @@
                     </div>
                     <div class="flex-grow-1 ms-3">
                         <h6 class="text-muted mb-1">Utilidad</h6>
-                        <h4 class="fw-bold mb-0" id="utilidad">$0</h4>
+                        <h4 class="fw-bold mb-0 text-truncate" id="utilidad" title="$0">$0</h4>
                     </div>
                 </div>
             </div>
@@ -101,7 +101,7 @@
                     </div>
                     <div class="flex-grow-1 ms-3">
                         <h6 class="text-muted mb-1">Stock Bajo</h6>
-                        <h4 class="fw-bold mb-0" id="stockBajoCount">0</h4>
+                        <h4 class="fw-bold mb-0 text-truncate" id="stockBajoCount" title="0">0</h4>
                     </div>
                 </div>
             </div>
@@ -285,7 +285,7 @@
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
                     <h6 class="text-muted mb-1">Movimientos</h6>
-                    <h3 class="fw-bold mb-0" id="mfk_registros">0</h3>
+                    <h3 class="fw-bold mb-0 text-truncate" id="mfk_registros">0</h3>
                 </div>
             </div>
         </div>
@@ -293,7 +293,7 @@
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
                     <h6 class="text-muted mb-1">Ingresos (Und / Frac)</h6>
-                    <h3 class="fw-bold mb-0 text-success" id="mfk_ingresos">0 / 0</h3>
+                    <h3 class="fw-bold mb-0 text-success text-truncate" id="mfk_ingresos">0 / 0</h3>
                 </div>
             </div>
         </div>
@@ -301,7 +301,7 @@
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
                     <h6 class="text-muted mb-1">Salidas / Ajustes (Und / Frac)</h6>
-                    <h3 class="fw-bold mb-0 text-danger" id="mfk_salidas">0 / 0</h3>
+                    <h3 class="fw-bold mb-0 text-danger text-truncate" id="mfk_salidas">0 / 0</h3>
                 </div>
             </div>
         </div>
@@ -309,7 +309,7 @@
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
                     <h6 class="text-muted mb-1">Valor Movido</h6>
-                    <h3 class="fw-bold mb-0 text-primary" id="mfk_valor">$0</h3>
+                    <h3 class="fw-bold mb-0 text-primary text-truncate" id="mfk_valor">$0</h3>
                 </div>
             </div>
         </div>
@@ -376,29 +376,29 @@
         <div class="col-md-3">
             <div class="card border-0 shadow-sm h-100"><div class="card-body">
                 <small class="text-muted">Productos</small>
-                <h4 class="fw-bold mb-0" id="ri_productos">0</h4>
-                <small class="text-muted" id="ri_stock_detalle">Stock: 0 und</small>
+                <h4 class="fw-bold mb-0 text-truncate" id="ri_productos">0</h4>
+                <small class="text-muted d-block text-truncate" id="ri_stock_detalle">Stock: 0 und</small>
             </div></div>
         </div>
         <div class="col-md-3">
             <div class="card border-0 shadow-sm h-100"><div class="card-body">
                 <small class="text-muted">Capital invertido</small>
-                <h4 class="fw-bold mb-0" id="ri_capital_invertido">$0</h4>
-                <small class="text-muted" id="ri_capital_venta">Venta: $0</small>
+                <h4 class="fw-bold mb-0 text-truncate" id="ri_capital_invertido">$0</h4>
+                <small class="text-muted d-block text-truncate" id="ri_capital_venta">Venta: $0</small>
             </div></div>
         </div>
         <div class="col-md-3">
             <div class="card border-0 shadow-sm h-100"><div class="card-body">
                 <small class="text-muted">Ventas del rango</small>
-                <h4 class="fw-bold mb-0 text-primary" id="ri_ventas">$0</h4>
-                <small class="text-muted" id="ri_unidades_vendidas">0 unidades vendidas</small>
+                <h4 class="fw-bold mb-0 text-primary text-truncate" id="ri_ventas">$0</h4>
+                <small class="text-muted d-block text-truncate" id="ri_unidades_vendidas">0 unidades vendidas</small>
             </div></div>
         </div>
         <div class="col-md-3">
             <div class="card border-0 shadow-sm h-100"><div class="card-body">
                 <small class="text-muted">Ganancia estimada</small>
-                <h4 class="fw-bold mb-0" id="ri_ganancia">$0</h4>
-                <small class="text-muted" id="ri_lotes">Lotes: 0</small>
+                <h4 class="fw-bold mb-0 text-truncate" id="ri_ganancia">$0</h4>
+                <small class="text-muted d-block text-truncate" id="ri_lotes">Lotes: 0</small>
             </div></div>
         </div>
     </div>
@@ -526,57 +526,57 @@
                     <div class="col-6 col-md-3">
                         <div class="border rounded-3 p-3 h-100">
                             <small class="text-muted d-block">Ventas</small>
-                            <h5 class="fw-bold mb-0 text-primary" id="ciek_ventas">$0</h5>
-                            <small class="text-muted" id="ciek_facturas">0 facturas</small>
+                            <h5 class="fw-bold mb-0 text-primary text-truncate" id="ciek_ventas">$0</h5>
+                            <small class="text-muted d-block text-truncate" id="ciek_facturas">0 facturas</small>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="border rounded-3 p-3 h-100">
                             <small class="text-muted d-block">Devoluciones</small>
-                            <h5 class="fw-bold mb-0 text-warning" id="ciek_devol">$0</h5>
-                            <small class="text-muted" id="ciek_devol_n">0</small>
+                            <h5 class="fw-bold mb-0 text-warning text-truncate" id="ciek_devol">$0</h5>
+                            <small class="text-muted d-block text-truncate" id="ciek_devol_n">0</small>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="border rounded-3 p-3 h-100">
                             <small class="text-muted d-block">Mercancía que entró</small>
-                            <h5 class="fw-bold mb-0 text-info" id="ciek_ingresos">$0</h5>
-                            <small class="text-muted" id="ciek_ingresos_n">0 ingresos</small>
+                            <h5 class="fw-bold mb-0 text-info text-truncate" id="ciek_ingresos">$0</h5>
+                            <small class="text-muted d-block text-truncate" id="ciek_ingresos_n">0 ingresos</small>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="border rounded-3 p-3 h-100">
                             <small class="text-muted d-block">Egresos</small>
-                            <h5 class="fw-bold mb-0 text-danger" id="ciek_egresos">$0</h5>
-                            <small class="text-muted" id="ciek_egresos_n">0 gastos</small>
+                            <h5 class="fw-bold mb-0 text-danger text-truncate" id="ciek_egresos">$0</h5>
+                            <small class="text-muted d-block text-truncate" id="ciek_egresos_n">0 gastos</small>
                         </div>
                     </div>
 
                     <div class="col-6 col-md-3">
                         <div class="border rounded-3 p-3 h-100 bg-light">
                             <small class="text-muted d-block">Ganancia en ventas</small>
-                            <h5 class="fw-bold mb-0 text-success" id="ciek_ganancia">$0</h5>
+                            <h5 class="fw-bold mb-0 text-success text-truncate" id="ciek_ganancia">$0</h5>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="border rounded-3 p-3 h-100 bg-light">
                             <small class="text-muted d-block">Utilidad neta</small>
-                            <h5 class="fw-bold mb-0" id="ciek_neta">$0</h5>
-                            <small class="text-muted">ganancia − egresos − devoluciones</small>
+                            <h5 class="fw-bold mb-0 text-truncate" id="ciek_neta">$0</h5>
+                            <small class="text-muted d-block text-truncate">ganancia − egresos − devoluciones</small>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="border rounded-3 p-3 h-100">
                             <small class="text-muted d-block">Capital invertido</small>
-                            <h5 class="fw-bold mb-0" id="ciek_invertido">$0</h5>
-                            <small class="text-muted">inventario a costo</small>
+                            <h5 class="fw-bold mb-0 text-truncate" id="ciek_invertido">$0</h5>
+                            <small class="text-muted d-block text-truncate">inventario a costo</small>
                         </div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="border rounded-3 p-3 h-100">
                             <small class="text-muted d-block">Capital a la venta</small>
-                            <h5 class="fw-bold mb-0" id="ciek_capital">$0</h5>
-                            <small class="text-muted" id="ciek_utilidad_pot">0</small>
+                            <h5 class="fw-bold mb-0 text-truncate" id="ciek_capital">$0</h5>
+                            <small class="text-muted d-block text-truncate" id="ciek_utilidad_pot">0</small>
                         </div>
                     </div>
                 </div>
@@ -748,6 +748,15 @@
 window.PUEDE_EDITAR_INV = <?= !empty($puedeEditar) ? 'true' : 'false' ?>;
 function escHtml(s) { if (!s) return ''; return $('<div>').text(s).html(); }
 function formatoNumero(n) { return parseFloat(n||0).toLocaleString('es-CO', {minimumFractionDigits:1, maximumFractionDigits:1}); }
+function formatoCompacto(n) {
+    var v = parseFloat(n) || 0;
+    var abs = Math.abs(v);
+    if (abs >= 1e12) return '$' + (v / 1e12).toLocaleString('es-CO', {maximumFractionDigits:2}) + ' B';
+    if (abs >= 1e9) return '$' + (v / 1e9).toLocaleString('es-CO', {maximumFractionDigits:2}) + ' mil M';
+    if (abs >= 1e6) return '$' + (v / 1e6).toLocaleString('es-CO', {maximumFractionDigits:2}) + ' M';
+    if (abs >= 1e5) return '$' + Math.round(v / 1e3).toLocaleString('es-CO') + ' mil';
+    return '$' + formatoNumero(v);
+}
 let pi = 1;
 function cambiarPerPageInv() {
     pi = 1;
@@ -1007,9 +1016,9 @@ $('#formEditarInventario').on('submit', function(e) {
                 cargarInv(pi);
                 $.getJSON(BASE_URL + '/inventario/resumen', function(res) {
                     if (res.success && res.data) {
-                        $('#capInvertido').text('$' + formatoNumero(res.data.capital_invertido));
-                        $('#capTotal').text('$' + formatoNumero(res.data.capital_total));
-                        $('#utilidad').text('$' + formatoNumero(res.data.utilidad));
+                        $('#capInvertido').text(formatoCompacto(res.data.capital_invertido)).attr('title', '$' + formatoNumero(res.data.capital_invertido));
+                        $('#capTotal').text(formatoCompacto(res.data.capital_total)).attr('title', '$' + formatoNumero(res.data.capital_total));
+                        $('#utilidad').text(formatoCompacto(res.data.utilidad)).attr('title', '$' + formatoNumero(res.data.utilidad));
                     }
                 });
             } else {
@@ -1083,13 +1092,13 @@ function cargarReorden() {
 // Cargar resumen
 $.getJSON(BASE_URL + '/inventario/resumen', function(r) {
     if (r.success && r.data) {
-        $('#capInvertido').text('$' + formatoNumero(r.data.capital_invertido));
-        $('#capTotal').text('$' + formatoNumero(r.data.capital_total));
-        $('#utilidad').text('$' + formatoNumero(r.data.utilidad));
+        $('#capInvertido').text(formatoCompacto(r.data.capital_invertido)).attr('title', '$' + formatoNumero(r.data.capital_invertido));
+        $('#capTotal').text(formatoCompacto(r.data.capital_total)).attr('title', '$' + formatoNumero(r.data.capital_total));
+        $('#utilidad').text(formatoCompacto(r.data.utilidad)).attr('title', '$' + formatoNumero(r.data.utilidad));
     }
 });
 $.getJSON(BASE_URL + '/inventario/stock-bajo', function(r) {
-    if (r.success) $('#stockBajoCount').text(r.data.length);
+    if (r.success) $('#stockBajoCount').text(r.data.length).attr('title', r.data.length);
 });
 
 var st;
@@ -1232,10 +1241,10 @@ function cargarMovPorFecha(page) {
         var t = d.totales, ing = t.porTipo.INGRESO || { unidad: 0, fraccion: 0 };
         var salidas = 0, salidasF = 0;
         $.each(t.porTipo, function(k, v) { if (k !== 'INGRESO') { salidas += v.unidad; salidasF += v.fraccion; } });
-        $('#mfk_registros').text(t.registros);
-        $('#mfk_ingresos').text(ing.unidad + ' / ' + ing.fraccion);
-        $('#mfk_salidas').text(salidas + ' / ' + salidasF);
-        $('#mfk_valor').text('$' + formatoNumero(t.valor));
+        $('#mfk_registros').text(t.registros).attr('title', t.registros);
+        $('#mfk_ingresos').text(ing.unidad + ' / ' + ing.fraccion).attr('title', ing.unidad + ' / ' + ing.fraccion);
+        $('#mfk_salidas').text(salidas + ' / ' + salidasF).attr('title', salidas + ' / ' + salidasF);
+        $('#mfk_valor').text(formatoCompacto(t.valor)).attr('title', '$' + formatoNumero(t.valor));
     });
 }
 
@@ -1283,13 +1292,13 @@ function cargarReporteInventario(page) {
         }
         $('#tbodyReporteInventario').html(html);
         var t = d.totales;
-        $('#ri_productos').text(t.productos);
-        $('#ri_stock_detalle').text('Stock: ' + formatoNumero(t.stock_unidades) + ' und');
-        $('#ri_capital_invertido').text('$' + formatoNumero(t.capital_invertido));
-        $('#ri_capital_venta').text('Venta: $' + formatoNumero(t.capital_venta));
-        $('#ri_ventas').text('$' + formatoNumero(t.venta_total));
-        $('#ri_unidades_vendidas').text(formatoNumero(t.unidades_vendidas) + ' unidades vendidas · Neto: $' + formatoNumero(t.venta_neta));
-        $('#ri_ganancia').text('$' + formatoNumero(t.ganancia)).removeClass('text-success text-danger').addClass(t.ganancia >= 0 ? 'text-success' : 'text-danger');
+        $('#ri_productos').text(t.productos).attr('title', t.productos);
+        $('#ri_stock_detalle').text('Stock: ' + formatoNumero(t.stock_unidades) + ' und').attr('title', 'Stock: ' + formatoNumero(t.stock_unidades) + ' und');
+        $('#ri_capital_invertido').text(formatoCompacto(t.capital_invertido)).attr('title', '$' + formatoNumero(t.capital_invertido));
+        $('#ri_capital_venta').text('Venta: ' + formatoCompacto(t.capital_venta)).attr('title', 'Venta: $' + formatoNumero(t.capital_venta));
+        $('#ri_ventas').text(formatoCompacto(t.venta_total)).attr('title', '$' + formatoNumero(t.venta_total));
+        $('#ri_unidades_vendidas').text(formatoNumero(t.unidades_vendidas) + ' unidades vendidas · Neto: ' + formatoCompacto(t.venta_neta)).attr('title', formatoNumero(t.unidades_vendidas) + ' unidades vendidas · Neto: $' + formatoNumero(t.venta_neta));
+        $('#ri_ganancia').text(formatoCompacto(t.ganancia)).attr('title', '$' + formatoNumero(t.ganancia)).removeClass('text-success text-danger').addClass(t.ganancia >= 0 ? 'text-success' : 'text-danger');
         var margenGlobal = t.venta_neta > 0 ? (t.ganancia / t.venta_neta) * 100 : 0;
         var rentGlobal = t.costo_ventas > 0 ? (t.ganancia / t.costo_ventas) * 100 : 0;
         $('#ri_lotes').text('Rentabilidad ' + rentGlobal.toFixed(1) + '% · Margen ' + margenGlobal.toFixed(1) + '% · Lotes: ' + t.lotes + ' · Vencidos: ' + t.lotes_vencidos + ' · Próximos: ' + t.lotes_proximos);
@@ -1366,20 +1375,20 @@ function calcularCierre() {
         cieSolape = r.data.solape;
 
         var c = cieCalc;
-        $('#ciek_ventas').text('$' + formatoNumero(c.ventas.total));
+        $('#ciek_ventas').text(formatoCompacto(c.ventas.total)).attr('title', '$' + formatoNumero(c.ventas.total));
         $('#ciek_facturas').text(c.ventas.facturas + ' facturas' + (c.anuladas.cantidad ? ' | ' + c.anuladas.cantidad + ' anuladas' : ''));
-        $('#ciek_devol').text('$' + formatoNumero(c.devoluciones.total));
+        $('#ciek_devol').text(formatoCompacto(c.devoluciones.total)).attr('title', '$' + formatoNumero(c.devoluciones.total));
         $('#ciek_devol_n').text(c.devoluciones.cantidad + ' devolución(es)');
-        $('#ciek_ingresos').text('$' + formatoNumero(c.ingresos.total));
+        $('#ciek_ingresos').text(formatoCompacto(c.ingresos.total)).attr('title', '$' + formatoNumero(c.ingresos.total));
         $('#ciek_ingresos_n').text(c.ingresos.cantidad + ' ingreso(s)');
-        $('#ciek_egresos').text('$' + formatoNumero(c.egresos.total));
+        $('#ciek_egresos').text(formatoCompacto(c.egresos.total)).attr('title', '$' + formatoNumero(c.egresos.total));
         $('#ciek_egresos_n').text(c.egresos.cantidad + ' gasto(s)');
-        $('#ciek_ganancia').text('$' + formatoNumero(c.ventas.ganancia));
-        $('#ciek_neta').text('$' + formatoNumero(c.utilidad_neta));
+        $('#ciek_ganancia').text(formatoCompacto(c.ventas.ganancia)).attr('title', '$' + formatoNumero(c.ventas.ganancia));
+        $('#ciek_neta').text(formatoCompacto(c.utilidad_neta)).attr('title', '$' + formatoNumero(c.utilidad_neta));
         $('#ciek_neta').removeClass('text-success text-danger').addClass(c.utilidad_neta >= 0 ? 'text-success' : 'text-danger');
-        $('#ciek_invertido').text('$' + formatoNumero(c.inventario.capital_invertido));
-        $('#ciek_capital').text('$' + formatoNumero(c.inventario.capital_total));
-        $('#ciek_utilidad_pot').text('utilidad potencial $' + formatoNumero(c.inventario.utilidad_potencial));
+        $('#ciek_invertido').text(formatoCompacto(c.inventario.capital_invertido)).attr('title', '$' + formatoNumero(c.inventario.capital_invertido));
+        $('#ciek_capital').text(formatoCompacto(c.inventario.capital_total)).attr('title', '$' + formatoNumero(c.inventario.capital_total));
+        $('#ciek_utilidad_pot').text('utilidad potencial ' + formatoCompacto(c.inventario.utilidad_potencial)).attr('title', 'utilidad potencial $' + formatoNumero(c.inventario.utilidad_potencial));
         $('#cie_rango_info').text('Período: ' + c.desde + ' al ' + c.hasta + ' (' + c.dias + ' día(s))');
 
         if (cieSolape) {
@@ -1521,10 +1530,10 @@ function verDetalleCierre(id) {
              escHtml(c.fecha_desde || c.fecha_cierre) + ' al ' + escHtml(c.fecha_hasta || c.fecha_cierre) + '</h6>';
 
         h += '<div class="row g-2 mb-3">';
-        h += '<div class="col-6 col-md-3"><div class="border rounded-3 p-2 text-center h-100"><small class="text-muted d-block">Ventas</small><strong class="text-primary">$' + formatoNumero(c.total_ventas) + '</strong><br><small class="text-muted">' + c.total_facturas + ' facturas</small></div></div>';
-        h += '<div class="col-6 col-md-3"><div class="border rounded-3 p-2 text-center h-100"><small class="text-muted d-block">Devoluciones</small><strong class="text-warning">$' + formatoNumero(c.total_devoluciones) + '</strong></div></div>';
-        h += '<div class="col-6 col-md-3"><div class="border rounded-3 p-2 text-center h-100"><small class="text-muted d-block">Egresos</small><strong class="text-danger">$' + formatoNumero(c.total_egresos) + '</strong></div></div>';
-        h += '<div class="col-6 col-md-3"><div class="border rounded-3 p-2 text-center h-100 bg-light"><small class="text-muted d-block">Utilidad neta</small><strong class="' + (c.utilidad_neta >= 0 ? 'text-success' : 'text-danger') + '">$' + formatoNumero(c.utilidad_neta) + '</strong></div></div>';
+        h += '<div class="col-6 col-md-3"><div class="border rounded-3 p-2 text-center h-100"><small class="text-muted d-block">Ventas</small><strong class="text-primary d-block text-truncate" title="$' + formatoNumero(c.total_ventas) + '">' + formatoCompacto(c.total_ventas) + '</strong><small class="text-muted">' + c.total_facturas + ' facturas</small></div></div>';
+        h += '<div class="col-6 col-md-3"><div class="border rounded-3 p-2 text-center h-100"><small class="text-muted d-block">Devoluciones</small><strong class="text-warning d-block text-truncate" title="$' + formatoNumero(c.total_devoluciones) + '">' + formatoCompacto(c.total_devoluciones) + '</strong></div></div>';
+        h += '<div class="col-6 col-md-3"><div class="border rounded-3 p-2 text-center h-100"><small class="text-muted d-block">Egresos</small><strong class="text-danger d-block text-truncate" title="$' + formatoNumero(c.total_egresos) + '">' + formatoCompacto(c.total_egresos) + '</strong></div></div>';
+        h += '<div class="col-6 col-md-3"><div class="border rounded-3 p-2 text-center h-100 bg-light"><small class="text-muted d-block">Utilidad neta</small><strong class="' + (c.utilidad_neta >= 0 ? 'text-success' : 'text-danger') + ' d-block text-truncate" title="$' + formatoNumero(c.utilidad_neta) + '">' + formatoCompacto(c.utilidad_neta) + '</strong></div></div>';
         h += '</div>';
 
         if (c.observacion) {

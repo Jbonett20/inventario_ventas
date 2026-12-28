@@ -87,7 +87,7 @@ class TurnoCajaController
             return;
         }
 
-        if (!RoleMiddleware::isCajero()) {
+        if (!RoleMiddleware::isCajero() && !RoleMiddleware::isAdmin()) {
             Response::error('El administrador no tiene turno de caja.', 409);
             return;
         }
@@ -120,7 +120,7 @@ class TurnoCajaController
             return;
         }
 
-        if (!RoleMiddleware::isCajero()) {
+        if (!RoleMiddleware::isCajero() && !RoleMiddleware::isAdmin()) {
             Response::success([
                 'estado'     => 'ACTIVO',
                 'mensaje'    => '',

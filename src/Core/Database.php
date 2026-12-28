@@ -84,6 +84,7 @@ class Database
             // rechaza en vez de adivinar.
             $this->pdo->exec("SET SESSION sql_mode = CONCAT_WS(',', @@SESSION.sql_mode, 'STRICT_TRANS_TABLES', 'NO_ZERO_IN_DATE', 'NO_ZERO_DATE')");
         } catch (PDOException $e) {
+            ErrorLogger::logThrowable($e, 'BD_CONEXION');
             throw new RuntimeException('Error de conexión a la base de datos: ' . $e->getMessage());
         }
     }
@@ -156,25 +157,33 @@ class Database
      */
     public function execute(string $sql, array $params = []): \PDOStatement
     {
-        $pdo = $this->getConnection();
-        $stmt = $pdo->prepare($sql);
-        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            // PDO SQLite toma los parámetros como texto si se pasan todos en execute().
-            // Enlazar por tipo mantiene las comparaciones numéricas de los filtros.
-            foreach ($params as $key => $value) {
-                $name = is_int($key) ? $key + 1 : ':' . ltrim((string)$key, ':');
-                $stmt->bindValue($name, $value, match (true) {
-                    is_int($value) => PDO::PARAM_INT,
-                    is_bool($value) => PDO::PARAM_BOOL,
-                    $value === null => PDO::PARAM_NULL,
-                    default => PDO::PARAM_STR,
-                });
+        try {
+            $pdo = $this->getConnection();
+            $stmt = $pdo->prepare($sql);
+            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                // PDO SQLite toma los parámetros como texto si se pasan todos en execute().
+                // Enlazar por tipo mantiene las comparaciones numéricas de los filtros.
+                foreach ($params as $key => $value) {
+                    $name = is_int($key) ? $key + 1 : ':' . ltrim((string)$key, ':');
+                    $stmt->bindValue($name, $value, match (true) {
+                        is_int($value) => PDO::PARAM_INT,
+                        is_bool($value) => PDO::PARAM_BOOL,
+                        $value === null => PDO::PARAM_NULL,
+                        default => PDO::PARAM_STR,
+                    });
+                }
+                $stmt->execute();
+            } else {
+                $stmt->execute($params);
             }
-            $stmt->execute();
-        } else {
-            $stmt->execute($params);
+            return $stmt;
+        } catch (PDOException $e) {
+            ErrorLogger::logThrowable($e, 'BD_SQL', [
+                'sql'    => $sql,
+                'params' => $params,
+            ]);
+            throw $e;
         }
-        return $stmt;
     }
 
     /**
