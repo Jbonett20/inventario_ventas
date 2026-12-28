@@ -118,6 +118,10 @@ class TurnoCaja
             return ['estado' => 'ACTIVO', 'turno' => null, 'mensaje' => ''];
         }
         $turno = $this->obtenerAbierto($idUsuario);
+        // El administrador puede facturar sin turno; si tiene uno abierto, se le aplican sus reglas.
+        if ($turno === null && $usuario !== null && (int)$usuario['tipo'] === 0) {
+            return ['estado' => 'ACTIVO', 'turno' => null, 'mensaje' => ''];
+        }
         if ($turno === null) {
             $turno = $this->aperturaAutomatica($idUsuario);
             if ($turno === null) {
@@ -134,12 +138,31 @@ class TurnoCaja
         }
         $fueraDeHorario = $this->mensajeFueraDeHorario($turno);
         if ($fueraDeHorario !== null) {
-            return ['estado' => 'FUERA_DE_HORARIO', 'turno' => $turno, 'mensaje' => $fueraDeHorario];
+            return [
+                'estado' => 'FUERA_DE_HORARIO',
+                'turno' => $turno,
+                'mensaje' => 'El horario de tu turno ya terminó. No puedes facturar, pero sí puedes cerrar el turno.',
+            ];
         }
         if ($turno['estado'] === 'PAUSADO') {
             return ['estado' => 'PAUSADO', 'turno' => $turno, 'mensaje' => 'Tu turno está en pausa. Reanúdalo para poder facturar.'];
         }
         return ['estado' => 'ACTIVO', 'turno' => $turno, 'mensaje' => ''];
+    }
+
+    /**
+     * Indica si el turno abierto del usuario ya está fuera de su horario programado.
+     * En ese caso no se permiten movimientos, pero el turno sí puede cerrarse.
+     *
+     * @return array<string, mixed>|null El turno si está fuera de horario; null si no.
+     */
+    public function turnoFueraDeHorario(int $idUsuario): ?array
+    {
+        $turno = $this->obtenerAbierto($idUsuario);
+        if ($turno === null || $this->mensajeFueraDeHorario($turno) === null) {
+            return null;
+        }
+        return $turno;
     }
 
     /** @return array<string, mixed>|null */
@@ -163,8 +186,11 @@ class TurnoCaja
     /**
      * Obtiene y bloquea el turno abierto dentro de la transacción que registra el movimiento.
      * Un turno pausado no permite registrar movimientos.
+     *
+     * @param bool $permitirSinTurno Si es true y el usuario no tiene turno, devuelve 0
+     *                               (el movimiento queda sin turno). Solo para administradores.
      */
-    public function bloquearTurnoAbierto(int $idUsuario): int
+    public function bloquearTurnoAbierto(int $idUsuario, bool $permitirSinTurno = false): ?int
     {
         if (!$this->db->getConnection()->inTransaction()) {
             throw new LogicException('El turno solo puede bloquearse dentro de una transacción.');
@@ -181,7 +207,7 @@ class TurnoCaja
         if ($turno === null) {
             $turno = $this->aperturaAutomatica($idUsuario);
             if ($turno === null) {
-                return null;
+                return $permitirSinTurno ? 0 : null;
             }
             $turno = $this->db->fetchOne(
                 "SELECT id_turno, fecha, estado, hora_inicio_prevista, hora_fin_prevista FROM vb_turnos_caja

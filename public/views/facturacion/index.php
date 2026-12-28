@@ -3,6 +3,13 @@ $turnoEstado = $turnoEstado ?? ['estado' => $turnoAbierto ? 'ACTIVO' : 'SIN_TURN
 $estadoTurno = $turnoEstado['estado'];
 $turnosHoy = $turnosHoy ?? [];
 $puedeOperar = $estadoTurno === 'ACTIVO';
+$esAdmin = $esAdmin ?? \SIG\Middleware\RoleMiddleware::isAdmin();
+$puedeCerrarTurno = $turnoAbierto && in_array($estadoTurno, ['ACTIVO', 'FUERA_DE_HORARIO'], true);
+$mensajeBloqueo = $estadoTurno === 'PAUSADO'
+    ? 'Tu turno está en pausa. Reanúdalo para poder facturar.'
+    : ($estadoTurno === 'FUERA_DE_HORARIO'
+        ? 'El horario de tu turno ya terminó. No puedes facturar, pero sí puedes cerrar el turno.'
+        : 'No tienes turno activo para este día. No puedes realizar ninguna operación en facturación hasta que el administrador te asigne un turno activo.');
 ?>
 <style>
 .turno-bloqueo { position: relative; }
@@ -34,6 +41,19 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
                     <i class="fas fa-pause-circle me-1"></i>
                     Turno #<?= (int)$turnoAbierto['id_turno'] ?> EN PAUSA
                 </span>
+                <?php elseif ($turnoAbierto && $estadoTurno === 'FUERA_DE_HORARIO'): ?>
+                <span class="badge bg-danger bg-opacity-10 text-danger p-2 px-3 rounded-pill">
+                    <i class="fas fa-clock me-1"></i>
+                    Turno #<?= (int)$turnoAbierto['id_turno'] ?> · HORARIO TERMINADO
+                </span>
+                <button class="btn btn-outline-danger btn-sm" type="button" onclick="mostrarModalCerrarTurno()">
+                    <i class="fas fa-lock me-1"></i>Cerrar turno
+                </button>
+                <?php elseif ($esAdmin && !$turnoAbierto): ?>
+                <span class="badge bg-secondary bg-opacity-10 text-secondary p-2 px-3 rounded-pill" title="Puedes facturar sin turno de caja. Si abres uno, se aplican sus reglas.">
+                    <i class="fas fa-user-shield me-1"></i>
+                    Administrador · facturando sin turno
+                </span>
                 <?php endif; ?>
                 <span class="badge bg-primary bg-opacity-10 text-primary p-2 px-3 rounded-pill me-2">
                     <i class="fas fa-calendar me-1"></i><?= date('d/m/Y') ?>
@@ -60,6 +80,19 @@ $puedeOperar = $estadoTurno === 'ACTIVO';
                 <div class="alert alert-light border py-2 mb-0 small">
                     <i class="fas fa-info-circle me-1 text-primary"></i>
                     El administrador reanuda tu turno desde <strong>Configuración de Turnos</strong>.
+                </div>
+            <?php elseif ($estadoTurno === 'FUERA_DE_HORARIO'): ?>
+                <div class="icono pausa"><i class="fas fa-clock"></i></div>
+                <h5 class="fw-bold mb-2">El horario de tu turno ya terminó</h5>
+                <p class="text-muted mb-3">No puedes facturar fuera del horario del turno, pero sí puedes cerrarlo para cuadrar la caja.</p>
+                <?php if ($puedeCerrarTurno): ?>
+                <button class="btn btn-danger" type="button" onclick="mostrarModalCerrarTurno()">
+                    <i class="fas fa-lock me-1"></i>Cerrar turno #<?= (int)$turnoAbierto['id_turno'] ?>
+                </button>
+                <?php endif; ?>
+                <div class="alert alert-light border py-2 mt-3 mb-0 small">
+                    <i class="fas fa-info-circle me-1 text-primary"></i>
+                    Al cerrar el turno podrás volver a facturar cuando tengas un turno activo.
                 </div>
             <?php else: ?>
                 <div class="icono sin-turno"><i class="fas fa-ban"></i></div>
@@ -1017,7 +1050,7 @@ $('#filtroProdPos').on('keyup', function() {
 // ===== AGREGAR AL CARRITO =====
 function agregarAlCarrito(id, nombre, codigo, precio, iva, fraccion, valorUnd, stockDisponible, tipoVenta, unidadMedida, cantidadPorUnidad, valorIntermedio, nombreIntermedio, unidadesPorIntermedio, unidadesIntermedias, unidadCerrada) {
     if (!<?= $puedeOperar ? 'true' : 'false' ?>) {
-        PNotify.error({ text: '<?= $estadoTurno === 'PAUSADO' ? 'Tu turno está en pausa. Reanúdalo para poder facturar.' : 'No tienes turno activo para este día. No puedes realizar ninguna operación en facturación hasta que el administrador te asigne un turno activo.' ?>' });
+        PNotify.error({ text: '<?= $mensajeBloqueo ?>' });
         return;
     }
     stockDisponible = parseInt(stockDisponible, 10) || 0;
@@ -1942,7 +1975,7 @@ $(function() {
 // ===== FACTURAR =====
 function facturar(tipo) {
     if (!<?= $puedeOperar ? 'true' : 'false' ?>) {
-        PNotify.error({ text: '<?= $estadoTurno === 'PAUSADO' ? 'Tu turno está en pausa. Reanúdalo para poder facturar.' : 'No tienes turno activo para este día. No puedes realizar ninguna operación en facturación hasta que el administrador te asigne un turno activo.' ?>' });
+        PNotify.error({ text: '<?= $mensajeBloqueo ?>' });
         return;
     }
     if (carrito.length === 0) { PNotify.error({ text: 'Carrito vacío' }); return; }
@@ -2151,7 +2184,7 @@ $(function() {
 
 // Si el cajero está bloqueado por falta de turno, consulta el estado periódicamente:
 // el turno configurado se abre solo al llegar su hora y la página se recarga para operar.
-if ($('#turnoBloqueo').length && $('#turnoBloqueo').data('estado') === 'SIN_TURNO') {
+if ($('#turnoBloqueo').length && ['SIN_TURNO', 'FUERA_DE_HORARIO'].indexOf($('#turnoBloqueo').data('estado')) !== -1) {
     var verificandoTurno = false;
     setInterval(function() {
         if (verificandoTurno || document.hidden) return;

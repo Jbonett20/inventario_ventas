@@ -44,14 +44,15 @@ class FacturaController
         $userId = $this->session->getUserId();
         $vendedores = RoleMiddleware::isCajero() ? [] : (new Vendedor())->listar(true, '');
         $turnoCaja = new TurnoCaja();
-        // Administradores y superadministradores no tienen turno: ellos configuran y abren turnos.
-        $esCajero = RoleMiddleware::isCajero();
-        if ($esCajero && $userId !== null) {
+        // Cajeros y administradores pueden facturar con turno de caja; el administrador
+        // además puede facturar sin turno abierto.
+        $usaTurno = RoleMiddleware::isCajero() || RoleMiddleware::isAdmin();
+        if ($usaTurno && $userId !== null) {
             // Si ya llegó la hora del turno configurado, se abre solo al entrar al punto de venta.
             $turnoCaja->aperturaAutomatica($userId);
         }
-        $turnoAbierto = ($esCajero && $userId !== null) ? $turnoCaja->obtenerAbierto($userId) : null;
-        $turnoEstado = ($esCajero && $userId !== null)
+        $turnoAbierto = ($usaTurno && $userId !== null) ? $turnoCaja->obtenerAbierto($userId) : null;
+        $turnoEstado = ($usaTurno && $userId !== null)
             ? $turnoCaja->estadoCajero($userId)
             : ['estado' => 'ACTIVO', 'turno' => null, 'mensaje' => ''];
         $turnosHoy = (new \SIG\Models\TurnoCajaConfig())->vigentesHoy();
