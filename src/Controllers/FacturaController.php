@@ -190,12 +190,31 @@ class FacturaController
         try {
             $descuentoCodigo = strtoupper(trim((string)($data['descuento_codigo'] ?? '')));
             $productosDescuento = [];
-            if ($descuentoCodigo !== '') {
+            $descuentosCodigos = [];
+            // Varios códigos de descuento en la misma venta (uno por producto o grupo).
+            if (is_array($data['descuentos_codigos'] ?? null)) {
+                foreach ($data['descuentos_codigos'] as $dc) {
+                    if (!is_array($dc)) {
+                        continue;
+                    }
+                    $codigo = strtoupper(trim((string)($dc['codigo'] ?? '')));
+                    if ($codigo === '') {
+                        continue;
+                    }
+                    $prods = is_array($dc['productos'] ?? null) ? $dc['productos'] : [];
+                    $descuentosCodigos[] = ['codigo' => $codigo, 'productos' => $prods];
+                }
+            } elseif ($descuentoCodigo !== '') {
+                $descuentosCodigos[] = ['codigo' => $descuentoCodigo, 'productos' => []];
+            }
+
+            if ($descuentosCodigos) {
                 // Base del descuento: subtotal neto de cada lÃ­nea del carrito.
                 // El POS envÃ­a cantidad y precio (no el subtotal), asÃ­ que se
                 // calcula aquÃ­ igual que en Factura::crear().
                 $db = Database::getInstance();
-                foreach ($data['detalles'] as $det) {
+                $subtotalesLinea = [];
+                foreach ($data['detalles'] as $idx => $det) {
                     if (!is_array($det)) {
                         continue;
                     }
@@ -233,11 +252,21 @@ class FacturaController
                     }
                     $sub = round($sub, 2);
                     if ($sub > 0) {
-                        $productosDescuento[] = [
-                            'id_producto' => $idProd,
-                            'subtotal'    => $sub,
-                        ];
+                        $subtotalesLinea[] = ['id_producto' => $idProd, 'subtotal' => $sub];
                     }
+                }
+
+                if (count($descuentosCodigos) === 1 && empty($descuentosCodigos[0]['productos'])) {
+                    $productosDescuento = $subtotalesLinea;
+                } else {
+                    foreach ($descuentosCodigos as &$dc) {
+                        if (!empty($dc['productos'])) {
+                            continue;
+                        }
+                        // Sin productos indicados: el código aplica a todo el carrito.
+                        $dc['productos'] = $subtotalesLinea;
+                    }
+                    unset($dc);
                 }
             }
 
@@ -250,6 +279,7 @@ class FacturaController
                     'descuento'    => RoleMiddleware::hasPermission('facturacion.descuento') ? (float)($data['descuento'] ?? 0) : 0,
                     'descuento_codigo' => $descuentoCodigo,
                     'productos_descuento' => $productosDescuento,
+                    'descuentos_codigos' => $descuentosCodigos,
                     'pago_recibido'=> (float)($data['pago_recibido'] ?? 0),
                     'pagos'        => is_array($data['pagos'] ?? null) ? $data['pagos'] : null,
                     'tipo'         => $data['tipo'] ?? 'NORMAL',
@@ -504,11 +534,33 @@ class FacturaController
         $descuentoFactura = (float)($factura['descuento'] ?? 0);
         $subtotalNeto = (float)($factura['subtotal'] ?? 0);
         $subtotalBruto = $subtotalNeto + $descuentoFactura;
+        // Base gravable: solo la parte del stock gravada con IVA. Lo exento (IVA 0%) no es base gravable.
+        $baseGravable = 0.0;
+        $baseExenta = 0.0;
+        foreach ($detalles as $detBase) {
+            if ((float)($detBase['iva'] ?? 0) > 0) {
+                $baseGravable += (float)($detBase['subtotal'] ?? 0);
+            } else {
+                $baseExenta += (float)($detBase['subtotal'] ?? 0);
+            }
+        }
+        $baseGravable = round($baseGravable, 2);
+        $baseExenta = round($baseExenta, 2);
         $html .= '<tr><td>Subtotal:</td><td style="text-align:right">$' . number_format($subtotalBruto, 2, ',', '.') . '</td></tr>';
         if ($descuentoFactura > 0) {
             $etiquetaDesc = 'Descuento' . (!empty($factura['descuento_codigo']) ? ' (' . htmlspecialchars((string)$factura['descuento_codigo'], ENT_QUOTES, 'UTF-8') . ')' : '') . ':';
+            $pctDesc = (float)($factura['descuento_porcentaje'] ?? 0);
+            if (($factura['descuento_tipo'] ?? '') === 'PORCENTAJE' && $pctDesc > 0) {
+                $etiquetaDesc = 'Descuento ' . rtrim(rtrim(number_format($pctDesc, 2, ',', '.'), '0'), ',') . '%'
+                    . (!empty($factura['descuento_codigo']) ? ' (' . htmlspecialchars((string)$factura['descuento_codigo'], ENT_QUOTES, 'UTF-8') . ')' : '') . ':';
+            }
             $html .= '<tr><td style="color:#c00">' . $etiquetaDesc . '</td><td style="text-align:right;color:#c00">-$' . number_format($descuentoFactura, 2, ',', '.') . '</td></tr>';
-            $html .= '<tr><td>Base gravable:</td><td style="text-align:right">$' . number_format($subtotalNeto, 2, ',', '.') . '</td></tr>';
+        }
+        if ($baseGravable > 0 || $baseExenta > 0) {
+            $html .= '<tr><td>Base gravable:</td><td style="text-align:right">$' . number_format($baseGravable, 2, ',', '.') . '</td></tr>';
+            if ($baseExenta > 0) {
+                $html .= '<tr><td>Base exenta:</td><td style="text-align:right">$' . number_format($baseExenta, 2, ',', '.') . '</td></tr>';
+            }
         }
         $html .= '<tr><td>IVA:</td><td style="text-align:right">$' . number_format($factura['total_iva'] ?? 0, 2, ',', '.') . '</td></tr>';
         $html .= '<tr class="total-row"><td>TOTAL:</td><td style="text-align:right">$' . number_format($factura['total'] ?? 0, 2, ',', '.') . '</td></tr>';
@@ -539,7 +591,7 @@ class FacturaController
 
         $html .= '<div class="footer">';
         $html .= $empresa . ' | NIT: ' . ($nit ?: 'N/A') . '<br>';
-        $html .= 'Documento generado electrÃ³nicamente<br>' . date('d/m/Y H:i');
+        $html .= 'Documento generado electrónicamente<br>' . date('d/m/Y H:i');
         $html .= '</div>';
 
         $html .= '</body></html>';

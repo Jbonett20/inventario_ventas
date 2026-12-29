@@ -199,38 +199,73 @@ class Factura
      */
     public function crear(array $data, array $detalles, int $idVendedor): array
     {
-        $descuento = self::redondear((float)($data['descuento'] ?? 0));
-        if (!is_finite($descuento) || $descuento < 0) {
+        $descuentoManual = self::redondear((float)($data['descuento'] ?? 0));
+        if (!is_finite($descuentoManual) || $descuentoManual < 0) {
             throw new \RuntimeException('El descuento no es vÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡lido.');
         }
-        $descuentoManual = $descuento;
         $descuentoCodigo = strtoupper(trim((string)($data['descuento_codigo'] ?? '')));
-        $descuentoConfig = null;
-        if ($descuentoCodigo !== '') {
-            // El descuento por cÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³digo lo configura el administrador: se valida
-            // contra el carrito real y el monto se recalcula en el servidor.
-            $descuentoConfig = (new Descuento())->validarCodigo($descuentoCodigo, [
-                'id_cliente' => (int)($data['id_cliente'] ?? 0),
-                'productos'  => $data['productos_descuento'] ?? [],
-            ]);
-            if (!$descuentoConfig['valido']) {
-                throw new \RuntimeException($descuentoConfig['mensaje']);
+        // Varios códigos de descuento en la misma venta (uno por producto o grupo de productos).
+        $descuentosCodigos = [];
+        if (is_array($data['descuentos_codigos'] ?? null)) {
+            foreach ($data['descuentos_codigos'] as $dc) {
+                if (is_array($dc)) {
+                    $c = strtoupper(trim((string)($dc['codigo'] ?? '')));
+                    if ($c !== '') {
+                        $descuentosCodigos[] = ['codigo' => $c, 'productos' => is_array($dc['productos'] ?? null) ? $dc['productos'] : []];
+                    }
+                }
             }
-            $descuento = self::redondear($descuentoManual + (float)$descuentoConfig['monto']);
+        } elseif ($descuentoCodigo !== '') {
+            $descuentosCodigos[] = ['codigo' => $descuentoCodigo, 'productos' => $data['productos_descuento'] ?? []];
+        }
+
+        $descuentoConfig = null;
+        $descuentosAplicados = [];
+        if ($descuentosCodigos) {
+            // Cada código lo configura el administrador: se valida contra el carrito
+            // real y el monto se recalcula en el servidor.
+            $modeloDescuento = new Descuento();
+            foreach ($descuentosCodigos as $dc) {
+                $val = $modeloDescuento->validarCodigo($dc['codigo'], [
+                    'id_cliente' => (int)($data['id_cliente'] ?? 0),
+                    'productos'  => $dc['productos'],
+                ]);
+                if (!$val['valido']) {
+                    throw new \RuntimeException($val['mensaje']);
+                }
+                $descuentosAplicados[] = $val;
+            }
+            $descuentoConfig = $descuentosAplicados[0];
+            // Si el POS envía el mismo monto dos veces (en `descuento` y en el código),
+            // es el mismo descuento: se ignora el monto manual. Solo se rechaza si el
+            // descuento manual es un monto adicional distinto al de los códigos.
+            $totalCodigos = 0.0;
+            foreach ($descuentosAplicados as $da) {
+                $totalCodigos += (float)$da['monto'];
+            }
+            $totalCodigos = self::redondear($totalCodigos);
+            if ($descuentoManual > 0 && abs($descuentoManual - $totalCodigos) >= 0.01) {
+                throw new \RuntimeException('Ya aplicaste un descuento por código. No se puede aplicar otro descuento adicional.');
+            }
+
+            $descuento = $totalCodigos;
+        } else {
+            $descuento = $descuentoManual;
         }
         if ($descuento > 0 && $descuentoConfig === null
             && !\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.descuento')) {
             throw new \RuntimeException('No tienes permiso para aplicar descuentos.');
         }
 
-        $tipo = strtoupper(trim((string)($data['tipo'] ?? 'NORMAL')));
+            $tipo = strtoupper(trim((string)($data['tipo'] ?? 'NORMAL')));
         if (!in_array($tipo, ['NORMAL', 'ELECTRONICA'], true)) {
-            throw new \RuntimeException('El tipo de factura no es vÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡lido.');
+            throw new \RuntimeException('El tipo de factura no es válido.');
         }
         if ($tipo === 'ELECTRONICA' && !\SIG\Middleware\RoleMiddleware::hasPermission('facturacion.electronica')) {
-            throw new \RuntimeException('No tienes permiso para emitir facturas electrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³nicas.');
+            throw new \RuntimeException('No tienes permiso para emitir facturas electrónicas.');
         }
         $this->db->beginTransaction();
+
 
         try {
             // El administrador puede facturar sin turno abierto; si tiene uno, se le aplican sus reglas.
@@ -361,77 +396,108 @@ class Factura
             unset($det);
 
             // Art. 454 E.T.: el descuento efectivo se resta de la base gravable
-            // ANTES de calcular el IVA. El descuento por codigo se distribuye
+            // ANTES de calcular el IVA. Cada descuento por código se distribuye
             // solo entre los productos a los que aplica; el descuento manual
             // entre todas las lineas, en proporcion a su subtotal.
-            $descuentoCodigoMonto = 0.0;
-            $descuentoManual = 0.0;
-            if ($descuentoConfig !== null) {
-                $descuentoCodigoMonto = self::redondear((float)$descuentoConfig['monto']);
-                $descuentoManual = self::redondear(max(0, $descuento - $descuentoCodigoMonto));
-            } else {
-                $descuentoManual = $descuento;
+            $descuentoManualMonto = 0.0;
+            if ($descuentoConfig === null) {
+                $descuentoManualMonto = $descuento;
             }
 
-            $idsAplican = [];
-            if ($descuentoConfig !== null) {
-                foreach (($descuentoConfig['aplica'] ?? []) as $ap) {
-                    $idsAplican[(int)($ap['id_producto'] ?? 0)] = true;
-                }
-            }
-            $baseCodigo = 0.0;
             $baseManual = 0.0;
             foreach ($detalles as $d) {
-                $id = (int)($d['id_producto'] ?? 0);
-                if ($idsAplican && isset($idsAplican[$id])) {
-                    $baseCodigo += (float)$d['subtotal_bruto'];
-                }
                 $baseManual += (float)$d['subtotal_bruto'];
             }
-            if ($descuentoCodigoMonto > 0 && $baseCodigo <= 0) {
-                throw new \RuntimeException('El descuento no aplica a los productos de la venta.');
-            }
-            if ($descuentoManual > $baseManual) {
+            if ($descuentoManualMonto > $baseManual) {
                 throw new \RuntimeException('El descuento no puede superar el subtotal de la venta.');
             }
 
-            $descuentoCodigoAsignado = 0.0;
-            $descuentoManualAsignado = 0.0;
-            $ultimoAplicaCodigo = -1;
-            $ultimoManual = -1;
-            foreach ($detalles as $i => $d) {
-                $id = (int)($d['id_producto'] ?? 0);
-                if ($idsAplican && isset($idsAplican[$id])) {
-                    $ultimoAplicaCodigo = $i;
-                }
-                if ((float)$d['subtotal_bruto'] > 0) {
-                    $ultimoManual = $i;
-                }
-            }
             $descuentoLinea = [];
             foreach ($detalles as $i => $d) {
-                $bruto = (float)$d['subtotal_bruto'];
-                $desc = 0.0;
-                if ($descuentoCodigoMonto > 0 && $baseCodigo > 0 && isset($idsAplican[(int)($d['id_producto'] ?? 0)])) {
-                    $parte = $i === $ultimoAplicaCodigo
-                        ? self::redondear($descuentoCodigoMonto - $descuentoCodigoAsignado)
-                        : self::redondear($descuentoCodigoMonto * ($bruto / $baseCodigo));
-                    $desc += $parte;
-                    $descuentoCodigoAsignado += $parte;
+                $descuentoLinea[$i] = 0.0;
+            }
+
+            // Descuentos por código: el monto de cada uno se reparte entre las
+            // líneas de los productos a los que aplica (en proporción a su subtotal).
+            $descuentosLineaDetalle = [];
+            foreach ($descuentosAplicados as $da) {
+                $montoCodigo = self::redondear((float)$da['monto']);
+                if ($montoCodigo <= 0) {
+                    continue;
                 }
-                if ($descuentoManual > 0 && $baseManual > 0 && $bruto > 0) {
+                $idsAplican = [];
+                foreach (($da['aplica'] ?? []) as $ap) {
+                    $idsAplican[(int)($ap['id_producto'] ?? 0)] = true;
+                }
+                $baseCodigo = 0.0;
+                $ultimoAplica = -1;
+                foreach ($detalles as $i => $d) {
+                    $id = (int)($d['id_producto'] ?? 0);
+                    if (!$idsAplican || isset($idsAplican[$id])) {
+                        $baseCodigo += (float)$d['subtotal_bruto'];
+                        if ((float)$d['subtotal_bruto'] > 0) {
+                            $ultimoAplica = $i;
+                        }
+                    }
+                }
+                if ($baseCodigo <= 0) {
+                    throw new \RuntimeException('El descuento no aplica a los productos de la venta.');
+                }
+                $asignado = 0.0;
+                foreach ($detalles as $i => $d) {
+                    $id = (int)($d['id_producto'] ?? 0);
+                    $bruto = (float)$d['subtotal_bruto'];
+                    if ($idsAplican && !isset($idsAplican[$id])) {
+                        continue;
+                    }
+                    if ($bruto <= 0) {
+                        continue;
+                    }
+                    $parte = $i === $ultimoAplica
+                        ? self::redondear($montoCodigo - $asignado)
+                        : self::redondear($montoCodigo * ($bruto / $baseCodigo));
+                    $parte = self::redondear(max(0, min($bruto, $parte)));
+                    $asignado += $parte;
+                    $descuentoLinea[$i] += $parte;
+                    $descuentosLineaDetalle[$i][] = [
+                        'descuento' => $da['descuento'],
+                        'codigo'    => (string)($da['descuento']['codigo'] ?? ''),
+                        'base'      => $bruto,
+                        'monto'     => $parte,
+                    ];
+                }
+            }
+
+            // Descuento manual: se reparte entre todas las líneas.
+            if ($descuentoManualMonto > 0 && $baseManual > 0) {
+                $ultimoManual = -1;
+                foreach ($detalles as $i => $d) {
+                    if ((float)$d['subtotal_bruto'] > 0) {
+                        $ultimoManual = $i;
+                    }
+                }
+                $asignadoManual = 0.0;
+                foreach ($detalles as $i => $d) {
+                    $bruto = (float)$d['subtotal_bruto'];
+                    if ($bruto <= 0) {
+                        continue;
+                    }
                     $parte = $i === $ultimoManual
-                        ? self::redondear($descuentoManual - $descuentoManualAsignado)
-                        : self::redondear($descuentoManual * ($bruto / $baseManual));
-                    $desc += $parte;
-                    $descuentoManualAsignado += $parte;
+                        ? self::redondear($descuentoManualMonto - $asignadoManual)
+                        : self::redondear($descuentoManualMonto * ($bruto / $baseManual));
+                    $parte = self::redondear(max(0, min($bruto, $parte)));
+                    $asignadoManual += $parte;
+                    $descuentoLinea[$i] += $parte;
                 }
-                $descuentoLinea[$i] = self::redondear(max(0, min($bruto, $desc)));
+            }
+            foreach ($descuentoLinea as $i => $desc) {
+                $descuentoLinea[$i] = self::redondear(max(0, $desc));
             }
 
             $subtotal = 0.0;
             $totalIva = 0.0;
             $descuentoTotal = 0.0;
+            $descuentosFactura = [];
             foreach ($detalles as $i => &$det) {
                 $desc = $descuentoLinea[$i] ?? 0.0;
                 $baseNeta = self::redondear(max(0, (float)$det['subtotal_bruto'] - $desc));
@@ -445,6 +511,18 @@ class Factura
                 $descuentoTotal += $desc;
                 // El descuento sale de la ganancia: si no, el reporte muestra mas utilidad de la real
                 $totalGanancia -= $desc;
+
+                foreach (($descuentosLineaDetalle[$i] ?? []) as $dl) {
+                    $descuentosFactura[] = [
+                        'id_descuento' => (int)($dl['descuento']['id_descuento'] ?? 0) ?: null,
+                        'codigo'       => $dl['codigo'],
+                        'nombre'       => (string)($dl['descuento']['nombre'] ?? ''),
+                        'tipo'         => (string)($dl['descuento']['tipo'] ?? ''),
+                        'valor'        => (float)($dl['descuento']['valor'] ?? 0),
+                        'base'         => $dl['base'],
+                        'monto'        => $dl['monto'],
+                    ];
+                }
             }
             unset($det);
 
@@ -454,8 +532,42 @@ class Factura
             $totalPagar = self::redondear($subtotal + $totalIva);
             $totalGanancia = self::redondear((float)$totalGanancia);
 
-            // Pagos fraccionados: el cliente puede pagar con varias formas
-            $infoPagos    = $this->procesarPagos($data, $totalPagar, $ventaCredito);
+            // Pagos fraccionados: el cliente puede pagar con varias formas.
+            // El POS puede enviar los pagos por el total sin descuento (porque el
+            // descuento se recalcula aquí en el servidor). En ese caso se ajustan
+            // proporcionalmente al total real con descuento, para que el cliente
+            // no pague de más ni falte dinero.
+            $pagosEntrada = $data;
+            $pagosRecibidos = is_array($data['pagos'] ?? null) ? $data['pagos'] : [];
+            $sumaPagosEntrada = 0.0;
+            foreach ($pagosRecibidos as $pagoEntrada) {
+                if (is_array($pagoEntrada)) {
+                    $sumaPagosEntrada += self::redondear((float)($pagoEntrada['monto'] ?? 0));
+                }
+            }
+            $sumaPagosEntrada = self::redondear($sumaPagosEntrada);
+            if ($descuentoTotal > 0 && $pagosRecibidos && abs($sumaPagosEntrada - ($totalPagar + $descuentoTotal)) < 0.01
+                && $totalPagar > 0) {
+                $pagosAjustados = [];
+                $asignado = 0.0;
+                $ultimoIdx = count($pagosRecibidos) - 1;
+                foreach ($pagosRecibidos as $i => $pagoEntrada) {
+                    if (!is_array($pagoEntrada)) continue;
+                    $montoOriginal = self::redondear((float)($pagoEntrada['monto'] ?? 0));
+                    if ($i === $ultimoIdx) {
+                        $montoAjustado = self::redondear($totalPagar - $asignado);
+                    } else {
+                        $montoAjustado = self::redondear($montoOriginal * $totalPagar / $sumaPagosEntrada);
+                        $asignado += $montoAjustado;
+                    }
+                    $pagoEntrada['monto'] = $montoAjustado;
+                    $pagosAjustados[] = $pagoEntrada;
+                }
+                $pagosEntrada['pagos'] = $pagosAjustados;
+                $pagosEntrada['pago_recibido'] = $totalPagar;
+            }
+
+            $infoPagos    = $this->procesarPagos($pagosEntrada, $totalPagar, $ventaCredito);
             $pagos        = $infoPagos['pagos'];
             $pagoRecibido = $infoPagos['recibido'];
             $cambio       = $infoPagos['cambio'];
@@ -467,11 +579,12 @@ class Factura
                 "INSERT INTO vb_facturas 
                     (uuid, codigo, id_empresa, id_cliente, id_vendedor, id_vendedor_registrado,
                      id_turno, fecha, hora, tipo, tipo_pago,
-                     subtotal, total_iva, total, pago_recibido, cambio, descuento, id_descuento, descuento_codigo, ganancia, estado)
+                     subtotal, total_iva, total, pago_recibido, cambio, descuento, id_descuento, descuento_codigo,
+                     descuento_porcentaje, descuento_tipo, ganancia, estado)
                  VALUES 
                     (:uuid, :cod, 1, :cli, :vend, :vendreg, :turno,
                      :fecha, :hora, :tipo, :tpago,
-                     :sub, :iva, :total, :pago, :cambio, :desc, :idesc, :desccod, :gan, 'ACTIVA')",
+                     :sub, :iva, :total, :pago, :cambio, :desc, :idesc, :desccod, :descpct, :desctipo, :gan, 'ACTIVA')",
                 [
                     'uuid'  => \SIG\Helpers\Security::generateUUID(),
                     'cod'   => $codigo,
@@ -491,6 +604,8 @@ class Factura
                     'desc'  => $descuentoTotal,
                     'idesc' => $descuentoConfig !== null ? (int)$descuentoConfig['descuento']['id_descuento'] : null,
                     'desccod' => $descuentoConfig !== null ? $descuentoCodigo : null,
+                    'descpct' => $descuentoConfig !== null ? (float)$descuentoConfig['descuento']['valor'] : 0,
+                    'desctipo' => $descuentoConfig !== null ? (string)$descuentoConfig['descuento']['tipo'] : null,
                     'gan'   => $totalGanancia,
                 ]
             );
@@ -588,6 +703,25 @@ class Factura
                         ]
                     );
                 }
+            }
+
+            // Trazabilidad de cada descuento aplicado (código, porcentaje y monto por producto)
+            foreach ($descuentosFactura as $df) {
+                $this->db->insert(
+                    "INSERT INTO vb_facturas_descuentos
+                        (id_factura, id_descuento, codigo, nombre, tipo, valor, base, monto, created_at)
+                     VALUES (:fac, :idesc, :cod, :nom, :tipo, :val, :base, :monto, NOW())",
+                    [
+                        'fac'   => $idFactura,
+                        'idesc' => $df['id_descuento'],
+                        'cod'   => $df['codigo'] !== '' ? $df['codigo'] : null,
+                        'nom'   => $df['nombre'] !== '' ? $df['nombre'] : null,
+                        'tipo'  => $df['tipo'] !== '' ? $df['tipo'] : null,
+                        'val'   => $df['valor'],
+                        'base'  => $df['base'],
+                        'monto' => $df['monto'],
+                    ]
+                );
             }
 
             // Detalle de los pagos: uno por cada forma con que pagÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³ el cliente
