@@ -532,7 +532,7 @@ class FacturaController
 
         $html .= '<div class="footer">';
         $html .= $empresa . ' | NIT: ' . ($nit ?: 'N/A') . '<br>';
-        $html .= 'Documento generado electrÃ³nicamente<br>' . date('d/m/Y H:i');
+        $html .= 'Documento generado electrónicamente<br>' . date('d/m/Y H:i');
         $html .= '</div>';
 
         $html .= '</body></html>';

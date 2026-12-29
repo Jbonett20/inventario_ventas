@@ -487,6 +487,8 @@ CREATE TABLE `vb_facturas` (
   `descuento` decimal(14,2) NOT NULL DEFAULT 0.00,
   `id_descuento` int(11) DEFAULT NULL,
   `descuento_codigo` varchar(30) DEFAULT NULL,
+  `descuento_porcentaje` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `descuento_tipo` enum('PORCENTAJE','VALOR') DEFAULT NULL,
   `ganancia` decimal(14,2) NOT NULL DEFAULT 0.00,
   `cufe` varchar(250) DEFAULT NULL COMMENT 'CUFE para factura electrónica',
   `qr` text DEFAULT NULL COMMENT 'QR para factura electrónica',
@@ -502,6 +504,28 @@ CREATE TABLE `vb_facturas` (
 
 INSERT INTO `vb_facturas` (`id_factura`, `uuid`, `codigo`, `id_empresa`, `id_cliente`, `id_vendedor`, `id_turno`, `id_credito`, `id_vendedor_registrado`, `fecha`, `hora`, `tipo`, `tipo_pago`, `subtotal`, `total_iva`, `total`, `pago_recibido`, `cambio`, `descuento`, `ganancia`, `cufe`, `qr`, `estado`, `observaciones`, `created_at`, `updated_at`) VALUES
 (50, '106c3936-c33d-4e9f-ac46-6592f841511b', 46500, 1, 1, 1, 8, NULL, NULL, '2026-11-22', '17:00:25', 'NORMAL', 'EFECTIVO', 94600.00, 14440.00, 109040.00, 109040.00, 0.00, 0.00, 24950.00, NULL, NULL, 'ACTIVA', NULL, '2026-11-22 22:00:25', '2026-11-22 22:00:25');
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `vb_facturas_descuentos`
+--
+
+CREATE TABLE `vb_facturas_descuentos` (
+  `id_factura_descuento` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `id_factura` int(10) UNSIGNED NOT NULL,
+  `id_descuento` int(11) DEFAULT NULL,
+  `codigo` varchar(30) DEFAULT NULL,
+  `nombre` varchar(150) DEFAULT NULL,
+  `tipo` enum('PORCENTAJE','VALOR') DEFAULT NULL,
+  `valor` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `base` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `monto` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id_factura_descuento`),
+  KEY `idx_fd_factura` (`id_factura`),
+  KEY `idx_fd_descuento` (`id_descuento`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 

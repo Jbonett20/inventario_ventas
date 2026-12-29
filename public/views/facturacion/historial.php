@@ -383,7 +383,7 @@ function verDetalle(id) {
             '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>#</th><th>Producto</th><th>Cajas</th><th>Und</th><th>P.Unit</th><th>IVA</th><th>Total</th></tr></thead><tbody>' + detHtml + '</tbody></table></div>' +
             '<hr>' +
             '<div class="row"><div class="col-md-6"><strong>Subtotal:</strong> $' + formatoNumero((parseFloat(f.subtotal)||0) + (parseFloat(f.descuento)||0)) + '</div>' +
-                (parseFloat(f.descuento||0) > 0 ? '<div class="col-md-6"><strong class="text-danger">Descuento' + (f.descuento_codigo ? ' (' + escHtml(f.descuento_codigo) + ')' : '') + ':</strong> -$' + formatoNumero(f.descuento) + '</div>' : '') +
+                (parseFloat(f.descuento||0) > 0 ? '<div class="col-md-6"><strong class="text-danger">Descuento' + (f.descuento_tipo === 'PORCENTAJE' && parseFloat(f.descuento_porcentaje||0) > 0 ? ' ' + parseFloat(f.descuento_porcentaje).toLocaleString('es-CO', {maximumFractionDigits:2}) + '%' : '') + (f.descuento_codigo ? ' (' + escHtml(f.descuento_codigo) + ')' : '') + ':</strong> -$' + formatoNumero(f.descuento) + '</div>' : '') +
                 (parseFloat(f.descuento||0) > 0 ? '<div class="col-md-6"><strong>Base gravable:</strong> $' + formatoNumero(f.subtotal) + '</div>' : '') +
                 '<div class="col-md-6 text-md-end"><strong>IVA:</strong> $' + formatoNumero(f.total_iva) + '</div>' +
                 '<div class="col-md-6 text-md-end"><strong class="fs-5">TOTAL:</strong> <span class="fs-5 fw-bold text-primary">$' + formatoNumero(f.total) + '</span></div>' +

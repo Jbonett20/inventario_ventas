@@ -164,7 +164,7 @@ class DescuentoController
                 'productos'    => $d['productos'] ?? [],
                 'clientes'     => $d['clientes'] ?? [],
             ];
-        });
+        }, $descuentos);
 
         Response::success($resumen);
     }
