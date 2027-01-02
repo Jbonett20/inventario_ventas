@@ -4,10 +4,11 @@ $estadoTurno = $turnoEstado['estado'];
 $turnosHoy = $turnosHoy ?? [];
 $puedeOperar = $estadoTurno === 'ACTIVO';
 $esAdmin = $esAdmin ?? \SIG\Middleware\RoleMiddleware::isAdmin();
-$puedeCerrarTurno = $turnoAbierto && in_array($estadoTurno, ['ACTIVO', 'FUERA_DE_HORARIO'], true);
+$puedeCerrarTurno = $turnoAbierto && in_array($estadoTurno, ['ACTIVO', 'FUERA_DE_HORARIO', 'TURNO_VENCIDO'], true);
+$turnoVencido = $estadoTurno === 'FUERA_DE_HORARIO' || $estadoTurno === 'TURNO_VENCIDO';
 $mensajeBloqueo = $estadoTurno === 'PAUSADO'
     ? 'Tu turno está en pausa. Reanúdalo para poder facturar.'
-    : ($estadoTurno === 'FUERA_DE_HORARIO'
+    : ($turnoVencido
         ? 'El horario de tu turno ya terminó. No puedes facturar, pero sí puedes cerrar el turno.'
         : 'No tienes turno activo para este día. No puedes realizar ninguna operación en facturación hasta que el administrador te asigne un turno activo.');
 ?>
@@ -41,7 +42,7 @@ $mensajeBloqueo = $estadoTurno === 'PAUSADO'
                     <i class="fas fa-pause-circle me-1"></i>
                     Turno #<?= (int)$turnoAbierto['id_turno'] ?> EN PAUSA
                 </span>
-                <?php elseif ($turnoAbierto && $estadoTurno === 'FUERA_DE_HORARIO'): ?>
+                <?php elseif ($turnoAbierto && $turnoVencido): ?>
                 <span class="badge bg-danger bg-opacity-10 text-danger p-2 px-3 rounded-pill">
                     <i class="fas fa-clock me-1"></i>
                     Turno #<?= (int)$turnoAbierto['id_turno'] ?> · HORARIO TERMINADO
@@ -81,7 +82,7 @@ $mensajeBloqueo = $estadoTurno === 'PAUSADO'
                     <i class="fas fa-info-circle me-1 text-primary"></i>
                     El administrador reanuda tu turno desde <strong>Configuración de Turnos</strong>.
                 </div>
-            <?php elseif ($estadoTurno === 'FUERA_DE_HORARIO'): ?>
+            <?php elseif ($turnoVencido): ?>
                 <div class="icono pausa"><i class="fas fa-clock"></i></div>
                 <h5 class="fw-bold mb-2">El horario de tu turno ya terminó</h5>
                 <p class="text-muted mb-3">No puedes facturar fuera del horario del turno, pero sí puedes cerrarlo para cuadrar la caja.</p>
@@ -2324,14 +2325,14 @@ $(function() {
 
 // Si el cajero está bloqueado por falta de turno, consulta el estado periódicamente:
 // el turno configurado se abre solo al llegar su hora y la página se recarga para operar.
-if ($('#turnoBloqueo').length && ['SIN_TURNO', 'FUERA_DE_HORARIO'].indexOf($('#turnoBloqueo').data('estado')) !== -1) {
+if ($('#turnoBloqueo').length && ['SIN_TURNO', 'FUERA_DE_HORARIO', 'TURNO_VENCIDO'].indexOf($('#turnoBloqueo').data('estado')) !== -1) {
     var verificandoTurno = false;
     setInterval(function() {
         if (verificandoTurno || document.hidden) return;
         verificandoTurno = true;
         $.getJSON(BASE_URL + '/facturacion/turno/estado')
             .done(function(r) {
-                if (r.success && r.data && r.data.turno && (r.data.estado === 'ACTIVO' || r.data.estado === 'PAUSADO' || r.data.estado === 'FUERA_DE_HORARIO')) {
+                if (r.success && r.data && r.data.turno && (r.data.estado === 'ACTIVO' || r.data.estado === 'PAUSADO' || r.data.estado === 'FUERA_DE_HORARIO' || r.data.estado === 'TURNO_VENCIDO')) {
                     window.location.reload();
                 }
             })

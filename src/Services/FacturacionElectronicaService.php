@@ -166,7 +166,7 @@ class FacturacionElectronicaService
         $nombre = trim($factura['cliente_nombre'] ?? '');
         if (empty($doc) || strlen(preg_replace('/\D+/', '', $doc)) < 5 || $doc === '12345' ||
             preg_match('/cliente\s+estandar|cliente\s+general|consumidor\s+final/i', $nombre)) {
-            return ['success' => false, 'message' => 'Cliente no vÃ¡lido para facturaciÃ³n electrÃ³nica. Seleccione un cliente real.'];
+            return ['success' => false, 'message' => 'Cliente no válido para facturación electrónica. Seleccione un cliente real.'];
         }
 
         // Validar rango FE
@@ -177,7 +177,7 @@ class FacturacionElectronicaService
 
         // Obtener detalles
         $detalles = $this->db->select(
-            "SELECT d.*, p.codigo_producto, p.descripcion, p.presentacion, i.iva
+            "SELECT d.*, p.codigo AS codigo_producto, p.descripcion, p.presentacion, p.tipo_venta, p.fraccion, p.valor_unidad, p.valor_intermedio, i.iva
              FROM vb_detalle_facturas d
              LEFT JOIN vb_productos p ON d.id_producto = p.id_producto
              LEFT JOIN vb_ivas i ON p.id_iva = i.id_iva
@@ -193,19 +193,47 @@ class FacturacionElectronicaService
 
         foreach ($detalles as $idx => $det) {
             $descuentoLinea = round((float)($det['descuento'] ?? 0), 2, PHP_ROUND_HALF_UP);
-            $cantidad = $det['cantidad_unidad'] + ($det['cantidad_fraccion'] / max($det['fraccion'] ?? 1, 1));
+            $cantUnd = max(0, (int)($det['cantidad_unidad'] ?? 0));
+            $cantFrac = max(0, (int)($det['cantidad_fraccion'] ?? 0));
+            $cantInter = max(0, (int)($det['cantidad_intermedia'] ?? 0));
+            $cantDec = (float)($det['cantidad_decimal'] ?? 0);
+            $valorInter = (float)($det['valor_intermedio'] ?? 0);
+            $subtotalNeto = round((float)$det['subtotal'], 2, PHP_ROUND_HALF_UP);
+
+            if (($det['tipo_venta'] ?? '') === 'FRACCION_DECIMAL' || ($cantUnd + $cantFrac + $cantInter <= 0 && $cantDec > 0)) {
+                $cantidad = $cantDec;
+                $valor = (float)$det['precio_unitario'];
+            } elseif ($cantUnd > 0) {
+                $cantidad = $cantUnd;
+                $valor = (float)$det['precio_unitario'];
+            } elseif ($cantInter > 0 && $valorInter > 0) {
+                $cantidad = $cantInter;
+                $valor = $valorInter;
+            } elseif ($cantFrac > 0) {
+                $cantidad = $cantFrac;
+                $valor = (float)$det['precio_unitario'];
+            } else {
+                $cantidad = 1;
+                $valor = (float)$det['precio_unitario'];
+            }
+
+            // La línea debe cuadrar: cantidad * valor - descuento = base neta.
+            $brutoLinea = round($cantidad * $valor, 2, PHP_ROUND_HALF_UP);
+            if (abs($brutoLinea - ($subtotalNeto + $descuentoLinea)) > 0.01 && $cantidad > 0) {
+                $valor = round(($subtotalNeto + $descuentoLinea) / $cantidad, 2, PHP_ROUND_HALF_UP);
+            }
             $items[] = [
                 'codigo'     => $det['codigo_producto'] ?? ('PROD' . $det['id_producto']),
                 'nombre'     => $det['descripcion'] . ' ' . ($det['presentacion'] ?? ''),
-                'cantidad'   => round($cantidad, 2, PHP_ROUND_HALF_UP),
-                'valor'      => round((float)$det['precio_unitario'], 2, PHP_ROUND_HALF_UP),
-                'subtotal'   => round((float)$det['subtotal'], 2, PHP_ROUND_HALF_UP),
+                'cantidad'   => round($cantidad, 4, PHP_ROUND_HALF_UP),
+                'valor'      => round($valor, 2, PHP_ROUND_HALF_UP),
+                'subtotal'   => $subtotalNeto,
                 'descuento'  => round($descuentoLinea, 2, PHP_ROUND_HALF_UP),
                 'iva'        => (float)$det['iva'],
                 'iva_valor'  => round((float)$det['iva_valor'], 2, PHP_ROUND_HALF_UP),
             ];
             $totalIva += (float)$det['iva_valor'];
-            $totalBruto += (float)$det['subtotal'];
+            $totalBruto += $subtotalNeto + $descuentoLinea;
             $totalDescuento += $descuentoLinea;
         }
 
@@ -225,7 +253,7 @@ class FacturacionElectronicaService
             'llave_envio'        => $this->config['llave_envio'],
             'bruto'              => round($totalBruto, 2, PHP_ROUND_HALF_UP),
             'iva'                => round($totalIva, 2, PHP_ROUND_HALF_UP),
-            'subtotal'           => round($totalBruto, 2, PHP_ROUND_HALF_UP),
+            'subtotal'           => round($totalBruto - $totalDescuento, 2, PHP_ROUND_HALF_UP),
             'descuento'          => round($totalDescuento, 2, PHP_ROUND_HALF_UP),
             'total'              => round((float)$factura['total'], 2, PHP_ROUND_HALF_UP),
             'compa'              => '1',
@@ -260,7 +288,7 @@ class FacturacionElectronicaService
         file_put_contents($logFile, date('H:i:s') . " HTTP {$httpCode}: " . substr($response, 0, 500) . "\n", FILE_APPEND);
 
         if ($error) {
-            return ['success' => false, 'message' => "Error de conexiÃ³n con Factin: {$error}"];
+            return ['success' => false, 'message' => "Error de conexión con Factin: {$error}"];
         }
 
         $data = json_decode($response, true);
