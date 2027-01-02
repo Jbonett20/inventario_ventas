@@ -128,20 +128,12 @@ class TurnoCaja
                 return ['estado' => 'SIN_TURNO', 'turno' => null, 'mensaje' => 'No tienes turno activo para este día.'];
             }
         }
-        if ((string)$turno['fecha'] !== date('Y-m-d')) {
-            $fecha = date('d/m/Y', strtotime((string)$turno['fecha']));
-            return [
-                'estado' => 'TURNO_ANTERIOR',
-                'turno' => $turno,
-                'mensaje' => 'Tu turno #' . (int)$turno['id_turno'] . ' sigue abierto desde el ' . $fecha . '. Ciérralo antes de abrir un turno de hoy.',
-            ];
-        }
         $fueraDeHorario = $this->mensajeFueraDeHorario($turno);
         if ($fueraDeHorario !== null) {
             return [
                 'estado' => 'FUERA_DE_HORARIO',
                 'turno' => $turno,
-                'mensaje' => 'El horario de tu turno ya terminó. No puedes facturar, pero sí puedes cerrar el turno.',
+                'mensaje' => $fueraDeHorario,
             ];
         }
         if ($turno['estado'] === 'PAUSADO') {
@@ -214,10 +206,6 @@ class TurnoCaja
                  WHERE id_turno = :id_turno",
                 ['id_turno' => (int)$turno['id_turno']]
             );
-        }
-        if ((string)$turno['fecha'] !== date('Y-m-d')) {
-            $fecha = date('d/m/Y', strtotime((string)$turno['fecha']));
-            throw new DomainException('Tu turno #' . (int)$turno['id_turno'] . ' sigue abierto desde el ' . $fecha . '. Ciérralo antes de registrar movimientos de hoy.');
         }
         $fueraDeHorario = $this->mensajeFueraDeHorario($turno);
         if ($fueraDeHorario !== null) {
@@ -472,10 +460,6 @@ class TurnoCaja
             if (!$turno) {
                 throw new DomainException('No tienes un turno activo para pausar.');
             }
-            if ((string)$turno['fecha'] !== date('Y-m-d')) {
-                $fecha = date('d/m/Y', strtotime((string)$turno['fecha']));
-                throw new DomainException('El turno #' . (int)$turno['id_turno'] . ' es del ' . $fecha . ' y no se puede pausar como turno de hoy. Ciérralo para liberar la caja.');
-            }
             $fueraDeHorario = $this->mensajeFueraDeHorario($turno);
             if ($fueraDeHorario !== null) {
                 throw new DomainException($fueraDeHorario);
@@ -524,10 +508,6 @@ class TurnoCaja
             );
             if (!$turno) {
                 throw new DomainException('No tienes un turno activo para reanudar.');
-            }
-            if ((string)$turno['fecha'] !== date('Y-m-d')) {
-                $fecha = date('d/m/Y', strtotime((string)$turno['fecha']));
-                throw new DomainException('El turno #' . (int)$turno['id_turno'] . ' es del ' . $fecha . ' y no se puede reanudar como turno de hoy. Ciérralo para liberar la caja.');
             }
             $fueraDeHorario = $this->mensajeFueraDeHorario($turno);
             if ($fueraDeHorario !== null) {
@@ -923,13 +903,21 @@ class TurnoCaja
         $inicio = substr($inicio, 0, 5);
         $fin = substr($fin, 0, 5);
         $ahora = date('H:i');
-        $dentro = $inicio <= $fin
-            ? ($ahora >= $inicio && $ahora <= $fin)
-            : ($ahora >= $inicio || $ahora <= $fin);
-        if ($dentro) {
+        $fechaTurno = (string)($turno['fecha'] ?? '');
+        $cruzaMedianoche = $inicio > $fin;
+        // Un turno de otro día ya venció su hora de fin.
+        if ($fechaTurno !== '' && $fechaTurno !== date('Y-m-d')) {
+            $vencido = true;
+        } elseif ($cruzaMedianoche) {
+            // Turno que cruza medianoche (ej. 20:00 a 02:00): vigente desde su inicio hasta el día siguiente a su hora de fin.
+            $vencido = $ahora < $inicio && $ahora > $fin;
+        } else {
+            $vencido = $ahora > $fin;
+        }
+        if (!$vencido) {
             return null;
         }
-        return 'Tu turno está programado de ' . $inicio . ' a ' . $fin . '. Solo puedes operar dentro de ese horario.';
+        return 'El horario de tu turno ya terminó. No puedes facturar, pero sí puedes cerrar el turno.';
     }
 
     /**

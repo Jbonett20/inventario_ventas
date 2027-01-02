@@ -486,7 +486,7 @@ class FacturaController
         if ($nit) $html .= '<p>NIT: ' . $nit . '</p>';
         $html .= '<p style="margin-top:2px"><strong>FACTURA No. ' . htmlspecialchars($factura['codigo'] ?? '') . '</strong></p>';
         if ($copia) {
-            $html .= '<p><strong>COPIA Â· Documento de consulta</strong></p>';
+            $html .= '<p><strong>COPIA · Documento de consulta</strong></p>';
         }
         $html .= '<p>' . htmlspecialchars($factura['fecha'] ?? '') . ' ' . htmlspecialchars(substr($factura['hora'] ?? '', 0, 5)) . ' | ' . htmlspecialchars($factura['tipo'] ?? '') . '</p>';
         $html .= '</div>';

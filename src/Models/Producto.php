@@ -103,16 +103,17 @@ class Producto
         $params = [];
 
         if (!empty($search)) {
-            $where .= " AND (p.codigo LIKE :search 
-                          OR p.descripcion LIKE :search2 
-                          OR p.codigo_barras_1 LIKE :search3
-                          OR p.codigo_barras_2 LIKE :search4
-                          OR p.codigo_barras_3 LIKE :search5)";
-            $params['search']  = "%{$search}%";
-            $params['search2'] = "%{$search}%";
-            $params['search3'] = "%{$search}%";
-            $params['search4'] = "%{$search}%";
-            $params['search5'] = "%{$search}%";
+            $where .= " AND (p.codigo = :search 
+                         -- OR p.descripcion LIKE :search2 
+                          -- OR p.codigo_barras_1 LIKE :search3
+                          -- OR p.codigo_barras_2 LIKE :search4
+                         -- OR p.codigo_barras_3 LIKE :search5
+                         )";
+            $params['search']  = $search;
+           # $params['search2'] = "%{$search}%";
+         #$params['search3'] = "%{$search}%";
+           # $params['search4'] = "%{$search}%";
+           # $params['search5'] = "%{$search}%";
         }
 
         $sql = "SELECT p.id_producto, p.codigo, p.descripcion, p.presentacion, 
